@@ -1,0 +1,45 @@
+export const CLAIMS = ['CSM', 'CSM Supervisor', 'Developer', 'DevOps']
+
+export type User = { username: string; claims: string[] }
+export type CustomerSummary = { id: string; name: string }
+export type Customer = CustomerSummary & { contactEmail: string; accountManagers: string[] }
+export type Message = { role: 'user' | 'assistant'; text: string }
+
+async function request<T>(user: User, path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        // Not a real login: the API takes these on trust for now.
+        'X-Username': encodeURIComponent(user.username),
+        'X-Claims': user.claims.join(','),
+      },
+    })
+  } catch {
+    throw new Error('Could not reach the API')
+  }
+  const body = await response.json().catch(() => null)
+  if (!response.ok || body === null) {
+    throw new Error(body?.error ?? 'The API is not responding. Is it running?')
+  }
+  return body
+}
+
+export async function listCustomers(user: User) {
+  return (await request<{ customers: CustomerSummary[] }>(user, '/customers')).customers
+}
+
+export async function getCustomer(user: User, id: string) {
+  return (await request<{ customer: Customer }>(user, `/customers/${encodeURIComponent(id)}`)).customer
+}
+
+export async function chat(user: User, messages: Message[]) {
+  const init = { method: 'POST', body: JSON.stringify({ messages }) }
+  return (await request<{ reply: string }>(user, '/chat', init)).reply
+}
+
+export function errorText(error: unknown) {
+  return error instanceof Error ? error.message : 'Something went wrong'
+}

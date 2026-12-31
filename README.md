@@ -1,10 +1,18 @@
 # mcp_server
 
-A small MCP server in Go, served over stdio. It checks what a user is authorised to do and returns customer details to those allowed to see them.
+Lets staff look up the customers they are allowed to see. There are three apps:
+
+| App | Folder | What it does |
+|---|---|---|
+| MCP server | `cmd/mcp-server` | Checks what a user can access and returns customers. Go, over stdio |
+| API | `cmd/api` | Serves the UI and runs the AI (Claude), which uses the MCP tools. Go |
+| Web UI | `web` | Customer list and AI chat. React and TypeScript |
+
+The API starts the MCP server itself: `web UI -> API -> MCP server`.
 
 **Prototype only:** users and customers are hardcoded test data, and the username is taken on trust. Add a real login before using real data.
 
-## Tools
+## MCP tools
 
 | Tool | Inputs | Returns |
 |---|---|---|
@@ -24,18 +32,63 @@ If a check fails, `authorised` is `false`, `reason` says why (customer tools onl
 
 ## Code layout
 
-- `cmd/main.go`: starts the server
+- `cmd/mcp-server`, `cmd/api`: start each Go app
 - `internal/mcp-server/tools`: tool definitions; add new tools to `Register` in `tools.go`
 - `internal/mcp-server/handlers`: code that runs when a tool is called, including the access rules
 - `internal/mcp-server/users`, `internal/mcp-server/customers`: test data and lookups
+- `internal/api/httpapi`: HTTP routes; `identity` is where a real login would go
+- `internal/api/assistant`: the AI and its instructions
+- `internal/api/mcpclient`: runs the MCP server and calls its tools
+- `web/src`: the UI
 
-## Build
+## Run the app
+
+The AI chat needs access to Claude, which is billed to your Anthropic account. The customer list works without it.
+
+Copy the example settings file, then add your [Anthropic API key](https://platform.claude.com/settings/keys) to `.env`:
 
 ```
-go build -o bin/jude ./cmd
+cp .env.example .env
 ```
 
-## Example calls
+`.env` is ignored by git, so never put the key in any other file. Restart the API after changing it.
+
+In one terminal, start the API:
+
+```
+go build -o bin/jude ./cmd/mcp-server
+go run ./cmd/api
+```
+
+In another, start the UI (needs Node 22.12 or later):
+
+```
+cd web
+npm install
+npm run dev
+```
+
+Open http://localhost:5180 and enter, for example, `swiftfalcon` with `CSM`, or `luckyheron` with `CSM Supervisor`.
+
+The AI acts only as the signed-in user: the API fills in the username and claims on every tool call, and the AI can't change them.
+
+These can also be set in `.env`:
+
+| Setting | Default |
+|---|---|
+| `API_ADDR` | `127.0.0.1:8080` |
+| `MCP_SERVER_PATH` | `./bin/jude` |
+
+## Test
+
+```
+go test ./...
+cd web && npm run build
+```
+
+The Go tests use a stand-in for Claude, so they need no key and cost nothing.
+
+## Example MCP calls
 
 Each response also repeats the result as text; only `structuredContent` is shown here.
 
