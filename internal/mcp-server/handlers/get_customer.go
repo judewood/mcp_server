@@ -92,23 +92,31 @@ func customerDetails(c customers.Customer) (*CustomerDetails, error) {
 		Orders:          []OrderDetails{}, // encode as [] rather than null
 	}
 	for _, o := range orders.ForCustomer(c.ID) {
-		total, err := o.Total()
+		order, err := orderDetails(o)
 		if err != nil {
 			return nil, err
 		}
-		order := OrderDetails{
-			ID: o.ID, OrderDate: o.OrderDate, PaymentDate: o.PaymentDate, Items: []OrderItem{}, Total: total,
+		details.Orders = append(details.Orders, *order)
+	}
+	return details, nil
+}
+
+func orderDetails(o orders.Order) (*OrderDetails, error) {
+	total, err := o.Total()
+	if err != nil {
+		return nil, err
+	}
+	details := &OrderDetails{
+		ID: o.ID, OrderDate: o.OrderDate, PaymentDate: o.PaymentDate, Items: []OrderItem{}, Total: total,
+	}
+	for _, item := range o.Items {
+		p, ok := products.FindByID(item.ProductID)
+		if !ok {
+			return nil, fmt.Errorf("order %s: unknown product %s", o.ID, item.ProductID)
 		}
-		for _, item := range o.Items {
-			p, ok := products.FindByID(item.ProductID)
-			if !ok {
-				return nil, fmt.Errorf("order %s: unknown product %s", o.ID, item.ProductID)
-			}
-			order.Items = append(order.Items, OrderItem{
-				ProductID: p.ID, Name: p.Name, Image: p.Image, Price: p.Price, Quantity: item.Quantity,
-			})
-		}
-		details.Orders = append(details.Orders, order)
+		details.Items = append(details.Items, OrderItem{
+			ProductID: p.ID, Name: p.Name, Image: p.Image, Price: p.Price, Quantity: item.Quantity,
+		})
 	}
 	return details, nil
 }

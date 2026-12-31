@@ -7,6 +7,9 @@ import { Login } from './Login'
 
 export function App() {
   const [session, setSession] = useState<{ user: User; customers: CustomerSummary[] } | null>(null)
+  // Increased when orders or stock may have changed, to load them again.
+  const [version, setVersion] = useState(0)
+  const refresh = () => setVersion((v) => v + 1)
 
   if (!session) {
     return <Login onLogin={(user, customers) => setSession({ user, customers })} />
@@ -21,10 +24,10 @@ export function App() {
         </button>
       </header>
       <main>
-        <Customers user={session.user} customers={session.customers} />
+        <Customers user={session.user} customers={session.customers} version={version} />
         <div className="column">
-          <Chat user={session.user} />
-          <Products user={session.user} />
+          <Chat user={session.user} onReply={refresh} />
+          <Products user={session.user} version={version} onOrder={refresh} />
         </div>
       </main>
     </>

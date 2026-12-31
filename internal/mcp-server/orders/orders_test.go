@@ -1,6 +1,9 @@
 package orders
 
 import (
+	"errors"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -52,5 +55,85 @@ func TestSampleData(t *testing.T) {
 	}
 	if unpaid == 0 || unpaid == len(all) {
 		t.Errorf("%d of %d orders are unpaid, want a mix", unpaid, len(all))
+	}
+}
+
+const acorn = "33ceac7d-e100-45a1-a948-096b2d09ad82"
+
+func keepOrders(t *testing.T) {
+	original := slices.Clone(all)
+	t.Cleanup(func() { all = original })
+}
+
+func TestCreate(t *testing.T) {
+	keepOrders(t)
+	before := len(ForCustomer(acorn))
+	order, err := Create(acorn, []Item{{products.CookiesID, 1}, {products.ShampooID, 1}, {products.CookiesID, 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Item{{products.CookiesID, 3}, {products.ShampooID, 1}}; !slices.Equal(order.Items, want) {
+		t.Errorf("got items %v, want %v", order.Items, want)
+	}
+	if order.PaymentDate != nil || order.OrderDate != time.Now().Format(time.DateOnly) {
+		t.Errorf("got dates %s, %v", order.OrderDate, order.PaymentDate)
+	}
+	second, err := Create(acorn, []Item{{products.CookiesID, 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ForCustomer(acorn)
+	if len(got) != before+2 || got[0].ID != second.ID || got[1].ID != order.ID {
+		t.Errorf("new orders are not first: %v", got)
+	}
+}
+
+func TestCreateInvalid(t *testing.T) {
+	keepOrders(t)
+	before := len(all)
+	tests := map[string]struct {
+		items []Item
+		want  error
+	}{
+		"none":            {nil, ErrInvalidItems},
+		"zero":            {[]Item{{products.SoapID, 0}}, ErrInvalidItems},
+		"negative":        {[]Item{{products.SoapID, -5}}, ErrInvalidItems},
+		"too many":        {[]Item{{products.SoapID, 101}}, ErrInvalidItems},
+		"too many merged": {[]Item{{products.SoapID, 60}, {products.SoapID, 60}}, ErrInvalidItems},
+		"unknown product": {[]Item{{"nope", 1}}, products.ErrNotFound},
+		"out of stock":    {[]Item{{products.CandleID, 1}}, products.ErrNotEnoughStock},
+	}
+	for name, tt := range tests {
+		if _, err := Create(acorn, tt.items); !errors.Is(err, tt.want) {
+			t.Errorf("%s: got %v, want %v", name, err, tt.want)
+		}
+	}
+	if len(all) != before {
+		t.Error("a failed call added an order")
+	}
+}
+
+func TestCreateAtTheSameTimeDoesNotOversell(t *testing.T) {
+	keepOrders(t)
+	p, _ := products.FindByID(products.GiftBoxID)
+	var wg sync.WaitGroup
+	results := make(chan error, 50)
+	for range 50 {
+		wg.Go(func() {
+			_, err := Create(acorn, []Item{{products.GiftBoxID, 1}})
+			ForCustomer(acorn)
+			results <- err
+		})
+	}
+	wg.Wait()
+	close(results)
+	made := 0
+	for err := range results {
+		if err == nil {
+			made++
+		}
+	}
+	if after, _ := products.FindByID(products.GiftBoxID); made != p.Stock || after.Stock != 0 {
+		t.Errorf("made %d orders from stock of %d, leaving %d", made, p.Stock, after.Stock)
 	}
 }

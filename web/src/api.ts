@@ -50,8 +50,13 @@ export async function getCustomer(user: User, id: string) {
   return (await request<{ customer: Customer }>(user, `/customers/${encodeURIComponent(id)}`)).customer
 }
 
-export async function listProducts(user: User) {
-  return (await request<{ products: Product[] }>(user, '/products')).products
+export function listProducts(user: User) {
+  return request<{ products: Product[]; canOrder: boolean }>(user, '/products')
+}
+
+export async function createOrder(user: User, items: { productId: string; quantity: number }[]) {
+  const init = { method: 'POST', body: JSON.stringify({ items }) }
+  return (await request<{ order: Order }>(user, '/orders', init)).order
 }
 
 export async function chat(user: User, messages: Message[]) {

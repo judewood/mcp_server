@@ -20,6 +20,7 @@ type ListProductsResult struct {
 	UserFound  bool             `json:"userFound"`
 	Authorised bool             `json:"authorised"`
 	Reason     string           `json:"reason,omitempty"`
+	CanOrder   bool             `json:"canOrder"`
 	Products   []ProductDetails `json:"products"`
 }
 
@@ -36,6 +37,7 @@ func ListProducts(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallTo
 		UserFound:  found,
 		Authorised: authorised,
 		Reason:     reason,
+		CanOrder:   canOrder(user),
 		Products:   []ProductDetails{}, // encode as [] rather than null
 	}
 	if authorised {
