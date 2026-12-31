@@ -18,7 +18,6 @@ import (
 // Identity is the user a request is made for.
 type Identity struct {
 	Username string
-	Claims   []string
 }
 
 type CustomerSummary struct {
@@ -116,8 +115,8 @@ func (c *Client) call(ctx context.Context, tool string, args map[string]any, out
 }
 
 // ToolsFor returns the MCP server's tools for the AI to use on behalf of one
-// user. The AI is not shown the username and claims inputs and cannot set them:
-// they always come from id.
+// user. The AI is not shown the username input and cannot set it: it always
+// comes from id.
 func (c *Client) ToolsFor(ctx context.Context, id Identity) ([]anthropic.BetaTool, error) {
 	var tools []anthropic.BetaTool
 	for t, err := range c.session.Tools(ctx, nil) {
@@ -159,18 +158,17 @@ func (t *userTool) Execute(ctx context.Context, input json.RawMessage) ([]anthro
 	return t.BetaTool.Execute(ctx, b)
 }
 
-// withIdentity sets the identity inputs, replacing any already in args.
+// withIdentity sets the username input, replacing any already in args.
 func withIdentity(args map[string]any, id Identity) map[string]any {
 	if args == nil {
 		args = map[string]any{}
 	}
 	args["username"] = id.Username
-	args["claims"] = id.Claims
 	return args
 }
 
-// withoutIdentity returns a copy of a tool's input schema without the identity
-// inputs.
+// withoutIdentity returns a copy of a tool's input schema without the username
+// input.
 func withoutIdentity(schema any) (map[string]any, error) {
 	b, err := json.Marshal(schema)
 	if err != nil {
@@ -182,12 +180,11 @@ func withoutIdentity(schema any) (map[string]any, error) {
 	}
 	if props, ok := out["properties"].(map[string]any); ok {
 		delete(props, "username")
-		delete(props, "claims")
 	}
 	if required, ok := out["required"].([]any); ok {
 		kept := []any{}
 		for _, name := range required {
-			if name != "username" && name != "claims" {
+			if name != "username" {
 				kept = append(kept, name)
 			}
 		}
