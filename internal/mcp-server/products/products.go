@@ -1,6 +1,10 @@
 package products
 
-import "slices"
+import (
+	"errors"
+	"slices"
+	"sync"
+)
 
 const (
 	ShampooID    = "315c2d1f-a5ae-414f-81a4-d3af15e2edec"
@@ -25,7 +29,17 @@ type Product struct {
 	Image string `json:"image"` // an emoji
 }
 
-// catalog is placeholder data until products are moved to a database.
+// ErrNotFound and ErrNotEnoughStock are the reasons TakeStock can fail.
+var (
+	ErrNotFound       = errors.New("product not found")
+	ErrNotEnoughStock = errors.New("not enough stock")
+)
+
+// mu guards catalog, as tool calls run at the same time.
+var mu sync.RWMutex
+
+// catalog is placeholder data until products are moved to a database. Changes to
+// it are lost when the server stops.
 var catalog = []Product{
 	{ID: ShampooID, Name: "Shampoo", Price: 850, Stock: 64, Image: "🧴"},
 	{ID: SoapID, Name: "Soap Bar", Price: 399, Stock: 100, Image: "🧼"},
@@ -43,14 +57,42 @@ var catalog = []Product{
 
 // All returns every product.
 func All() []Product {
+	mu.RLock()
+	defer mu.RUnlock()
 	return slices.Clone(catalog)
 }
 
 // FindByID looks up a product by GUID.
 func FindByID(id string) (Product, bool) {
-	i := slices.IndexFunc(catalog, func(p Product) bool { return p.ID == id })
+	mu.RLock()
+	defer mu.RUnlock()
+	i := index(id)
 	if i < 0 {
 		return Product{}, false
 	}
 	return catalog[i], true
+}
+
+// TakeStock reduces stock by the quantity given for each product ID. If any
+// product is unknown or short, it changes nothing.
+func TakeStock(quantities map[string]int) error {
+	mu.Lock()
+	defer mu.Unlock()
+	for id, quantity := range quantities {
+		i := index(id)
+		if i < 0 {
+			return ErrNotFound
+		}
+		if quantity > catalog[i].Stock {
+			return ErrNotEnoughStock
+		}
+	}
+	for id, quantity := range quantities {
+		catalog[index(id)].Stock -= quantity
+	}
+	return nil
+}
+
+func index(id string) int {
+	return slices.IndexFunc(catalog, func(p Product) bool { return p.ID == id })
 }

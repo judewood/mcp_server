@@ -4,7 +4,9 @@ import { chat, errorText, type Message, type User } from './api'
 // Odd, so that the trimmed conversation still starts with a user message.
 const MAX_SENT = 21
 
-export function Chat({ user }: { user: User }) {
+type Props = { user: User; onReply: () => void }
+
+export function Chat({ user, onReply }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
@@ -34,6 +36,7 @@ export function Chat({ user }: { user: User }) {
       setError(errorText(e))
     } finally {
       setWaiting(false)
+      onReply() // the AI may have placed an order, even if its reply failed
     }
   }
 

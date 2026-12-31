@@ -1,6 +1,6 @@
 # mcp_server
 
-Lets staff look up the customers they are allowed to see, and customers look up their own orders and the products. There are three apps:
+Lets staff look up the customers they are allowed to see, and customers look up products and view and place their own orders. There are three apps:
 
 | App | Folder | What it does |
 |---|---|---|
@@ -20,6 +20,7 @@ The API starts the MCP server itself: `web UI -> API -> MCP server`.
 | `list_customers` | `username` | `id` and `name` of each customer the user can view |
 | `get_customer` | `username`, `customerId` (GUID) | The customer's details and orders |
 | `list_products` | `username` | Every product with its price and whether it is in stock |
+| `create_order` | `username`, `items` (`productId` and `quantity`) | The new order |
 
 Claims: `CSM`, `CSM Supervisor`, `Developer`, `DevOps`, `Customer`. Usernames and claims are case sensitive.
 
@@ -29,9 +30,12 @@ The customer and product tools look up the user's claims themselves (in `interna
 - `CSM` can view only customers they are an account manager for
 - `Customer` can view only the customer they belong to, without its account managers
 - all three can view products, but `Customer` sees only whether each is in stock, not how many
+- only `Customer` can place orders, always for the customer they belong to
 - no other claim allows viewing customers or products
 
 Prices and totals are in pence (`850` is £8.50), and each order's total is worked out from current product prices. An order's `paymentDate` is `null` until the customer pays.
+
+New orders are dated today, unpaid, and take the products from stock. They are kept in memory, so they are lost when the API restarts, and Claude Desktop, which runs its own copy of the server, does not see them.
 
 If a check fails, `authorised` is `false`, `reason` says why (customer tools only) and no customer details are returned.
 

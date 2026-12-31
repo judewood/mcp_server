@@ -34,6 +34,7 @@ func New(mcp *mcpclient.Client, a *assistant.Assistant) http.Handler {
 	mux.HandleFunc("GET /api/customers", h.listCustomers)
 	mux.HandleFunc("GET /api/customers/{id}", h.getCustomer)
 	mux.HandleFunc("GET /api/products", h.listProducts)
+	mux.HandleFunc("POST /api/orders", h.createOrder)
 	mux.HandleFunc("POST /api/chat", h.chat)
 	return withRequestID(mux)
 }
@@ -83,7 +84,7 @@ func (h *handler) listProducts(w http.ResponseWriter, r *http.Request) {
 		writeMCPError(r.Context(), w, err)
 		return
 	}
-	writeJSON(r.Context(), w, http.StatusOK, map[string]any{"products": products})
+	writeJSON(r.Context(), w, http.StatusOK, products)
 }
 
 func (h *handler) getCustomer(w http.ResponseWriter, r *http.Request) {
@@ -98,6 +99,27 @@ func (h *handler) getCustomer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(r.Context(), w, http.StatusOK, map[string]any{"customer": customer})
+}
+
+func (h *handler) createOrder(w http.ResponseWriter, r *http.Request) {
+	id, ok := identity(r)
+	if !ok {
+		writeError(r.Context(), w, http.StatusUnauthorized, "a username is required")
+		return
+	}
+	var body struct {
+		Items []mcpclient.NewItem `json:"items"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
+		writeError(r.Context(), w, http.StatusBadRequest, "the order is not valid")
+		return
+	}
+	order, err := h.mcp.CreateOrder(r.Context(), id, body.Items)
+	if err != nil {
+		writeMCPError(r.Context(), w, err)
+		return
+	}
+	writeJSON(r.Context(), w, http.StatusCreated, map[string]any{"order": order})
 }
 
 func (h *handler) chat(w http.ResponseWriter, r *http.Request) {
@@ -160,6 +182,11 @@ func writeMCPError(ctx context.Context, w http.ResponseWriter, err error) {
 	var denied *mcpclient.DeniedError
 	if errors.As(err, &denied) {
 		writeError(ctx, w, http.StatusForbidden, denied.Reason)
+		return
+	}
+	var invalid *mcpclient.InvalidError
+	if errors.As(err, &invalid) {
+		writeError(ctx, w, http.StatusBadRequest, invalid.Reason)
 		return
 	}
 	logging.From(ctx).Error("MCP server request failed", "error", err)

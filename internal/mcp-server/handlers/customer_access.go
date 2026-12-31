@@ -8,6 +8,7 @@ import (
 const (
 	reasonUserNotFound  = "user not found"
 	reasonClaimRequired = "this requires the CSM, CSM Supervisor or Customer claim"
+	reasonNotCustomer   = "only users with the Customer claim can place orders"
 )
 
 // viewer looks up the user and checks that they hold a claim that allows viewing
@@ -41,4 +42,10 @@ func canViewCustomer(user users.User, c customers.Customer) bool {
 	default:
 		return user.HasClaim(users.ClaimCustomer) && user.CustomerID == c.ID
 	}
+}
+
+// canOrder reports whether the user may place orders, for the customer they
+// belong to.
+func canOrder(user users.User) bool {
+	return user.HasClaim(users.ClaimCustomer) && user.CustomerID != ""
 }

@@ -61,6 +61,22 @@ type Product struct {
 	Stock   *int   `json:"stock,omitempty"` // staff only
 }
 
+type ProductList struct {
+	Products []Product `json:"products"`
+	CanOrder bool      `json:"canOrder"`
+}
+
+// NewItem is a product to order.
+type NewItem struct {
+	ProductID string `json:"productId"`
+	Quantity  int    `json:"quantity"`
+}
+
+// InvalidError means the user may do this, but not with these details.
+type InvalidError struct{ Reason string }
+
+func (e *InvalidError) Error() string { return e.Reason }
+
 // DeniedError means the MCP server refused the request for this user.
 type DeniedError struct{ Reason string }
 
@@ -121,12 +137,13 @@ func (c *Client) ListCustomers(ctx context.Context, id Identity) ([]CustomerSumm
 	return out.Customers, nil
 }
 
-// ListProducts returns every product, if the user can view them.
-func (c *Client) ListProducts(ctx context.Context, id Identity) ([]Product, error) {
+// ListProducts returns every product, if the user can view them, and whether they
+// can order.
+func (c *Client) ListProducts(ctx context.Context, id Identity) (*ProductList, error) {
 	var out struct {
-		Authorised bool      `json:"authorised"`
-		Reason     string    `json:"reason"`
-		Products   []Product `json:"products"`
+		Authorised bool   `json:"authorised"`
+		Reason     string `json:"reason"`
+		ProductList
 	}
 	if err := c.call(ctx, "list_products", withIdentity(nil, id), &out); err != nil {
 		return nil, err
@@ -134,7 +151,7 @@ func (c *Client) ListProducts(ctx context.Context, id Identity) ([]Product, erro
 	if !out.Authorised {
 		return nil, &DeniedError{Reason: out.Reason}
 	}
-	return out.Products, nil
+	return &out.ProductList, nil
 }
 
 // GetCustomer returns one customer's details, if the user can view them.
@@ -155,6 +172,26 @@ func (c *Client) GetCustomer(ctx context.Context, id Identity, customerID string
 		return nil, errors.New("get_customer: authorised but no customer returned")
 	}
 	return out.Customer, nil
+}
+
+// CreateOrder places an order for the customer that the user belongs to.
+func (c *Client) CreateOrder(ctx context.Context, id Identity, items []NewItem) (*Order, error) {
+	var out struct {
+		Authorised bool   `json:"authorised"`
+		Reason     string `json:"reason"`
+		Order      *Order `json:"order"`
+	}
+	args := withIdentity(map[string]any{"items": items}, id)
+	if err := c.call(ctx, "create_order", args, &out); err != nil {
+		return nil, err
+	}
+	if !out.Authorised {
+		return nil, &DeniedError{Reason: out.Reason}
+	}
+	if out.Order == nil {
+		return nil, &InvalidError{Reason: out.Reason}
+	}
+	return out.Order, nil
 }
 
 func (c *Client) call(ctx context.Context, tool string, args map[string]any, out any) error {

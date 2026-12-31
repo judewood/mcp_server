@@ -1,9 +1,16 @@
 package orders
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
+	"slices"
+	"sync"
+	"time"
 
 	"mcp-server-one/internal/mcp-server/products"
+
+	"github.com/google/uuid"
 )
 
 type Item struct {
@@ -34,7 +41,11 @@ func (o Order) Total() (int, error) {
 	return total, nil
 }
 
-// all is placeholder data until orders are moved to a database.
+// mu guards all, as tool calls run at the same time.
+var mu sync.RWMutex
+
+// all is placeholder data until orders are moved to a database. New orders are
+// added to it, and are lost when the server stops.
 var all = []Order{
 	// Acorn Skincare
 	{ID: "2abdb0dc-d2b6-466f-b5fe-4ae479684fa9", CustomerID: "33ceac7d-e100-45a1-a948-096b2d09ad82", OrderDate: "2026-11-29", PaymentDate: new("2026-12-17"), Items: []Item{{products.TeaID, 20}}},
@@ -105,13 +116,61 @@ var all = []Order{
 	{ID: "6c7c56c7-49f7-426b-83a5-0e5679c24101", CustomerID: "ddc17417-e7a7-4944-b321-dae9b067cb3d", OrderDate: "2026-01-12", PaymentDate: new("2026-01-22"), Items: []Item{{products.CookiesID, 3}}},
 }
 
-// ForCustomer returns a customer's orders.
+// ForCustomer returns a customer's orders, newest first.
 func ForCustomer(customerID string) []Order {
+	mu.RLock()
+	defer mu.RUnlock()
 	var found []Order
-	for _, o := range all {
+	for _, o := range slices.Backward(all) { // of orders on one day, the last added is newest
 		if o.CustomerID == customerID {
 			found = append(found, o)
 		}
 	}
+	slices.SortStableFunc(found, func(a, b Order) int { return cmp.Compare(b.OrderDate, a.OrderDate) })
 	return found
+}
+
+// MaxQuantity is the most of one product that an order can include.
+const MaxQuantity = 100
+
+// ErrInvalidItems means that an order has no items or a quantity out of range.
+var ErrInvalidItems = errors.New("an order needs at least one product, with a quantity from 1 to 100 each")
+
+// Create takes the items from stock and adds an unpaid order dated today. It can
+// also fail with the errors of products.TakeStock.
+func Create(customerID string, items []Item) (Order, error) {
+	quantities := map[string]int{}
+	merged := []Item{}
+	for _, item := range items {
+		if item.Quantity < 1 || item.Quantity > MaxQuantity {
+			return Order{}, ErrInvalidItems
+		}
+		if quantities[item.ProductID] == 0 {
+			merged = append(merged, Item{ProductID: item.ProductID})
+		}
+		quantities[item.ProductID] += item.Quantity
+		if quantities[item.ProductID] > MaxQuantity {
+			return Order{}, ErrInvalidItems
+		}
+	}
+	if len(merged) == 0 {
+		return Order{}, ErrInvalidItems
+	}
+	for i := range merged {
+		merged[i].Quantity = quantities[merged[i].ProductID]
+	}
+	if err := products.TakeStock(quantities); err != nil {
+		return Order{}, err
+	}
+
+	order := Order{
+		ID:         uuid.NewString(),
+		CustomerID: customerID,
+		OrderDate:  time.Now().Format(time.DateOnly),
+		Items:      merged,
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	all = append(all, order)
+	return order, nil
 }

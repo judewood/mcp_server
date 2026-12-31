@@ -189,6 +189,83 @@ func TestCustomersDoNotSeeStockLevels(t *testing.T) {
 	}
 }
 
+const (
+	cookies = "43b5d6a4-5f3a-4d6b-8905-7ab965b8d138"
+	candle  = "66f261f3-2004-4521-afc9-2d660c72c2a5" // out of stock
+)
+
+func order(productID, quantity string) string {
+	return `{"items":[{"productId":"` + productID + `","quantity":` + quantity + `}]}`
+}
+
+func TestCreateOrder(t *testing.T) {
+	api := newAPI(t, &fakeClaude{})
+	status, body := send(api, "POST", "/api/orders", "acornbuyer", order(cookies, "2"))
+	var created struct{ Order mcpclient.Order }
+	if err := json.Unmarshal([]byte(body), &created); err != nil || status != 201 {
+		t.Fatalf("got %d %s", status, body)
+	}
+	if o := created.Order; o.Total != 2*599 || o.PaymentDate != nil || len(o.Items) != 1 {
+		t.Errorf("got %s", body)
+	}
+	if _, body := send(api, "GET", "/api/customers/"+acorn, "acornbuyer", ""); !strings.Contains(body, created.Order.ID) {
+		t.Error("the customer can't see their new order")
+	}
+	if _, body := send(api, "GET", "/api/customers/"+cobalt, "cobaltbuyer", ""); strings.Contains(body, created.Order.ID) {
+		t.Error("another customer has the new order")
+	}
+}
+
+func TestCreateOrderRefused(t *testing.T) {
+	api := newAPI(t, &fakeClaude{})
+	tests := []struct {
+		name, username, body string
+		status               int
+		contains             string
+	}{
+		{"CSM", "swiftfalcon", order(cookies, "1"), 403, "only users with the Customer claim"},
+		{"supervisor", "luckyheron", order(cookies, "1"), 403, "only users with the Customer claim"},
+		{"unknown user", "nobody", order(cookies, "1"), 403, "user not found"},
+		{"no user", "", order(cookies, "1"), 401, "required"},
+		{"out of stock", "acornbuyer", order(candle, "1"), 400, "not enough stock"},
+		{"unknown product", "acornbuyer", order("nope", "1"), 400, "product not found"},
+		{"zero", "acornbuyer", order(cookies, "0"), 400, "at least one product"},
+		{"negative", "acornbuyer", order(cookies, "-1"), 400, "at least one product"},
+		{"fraction", "acornbuyer", order(cookies, "1.5"), 400, "not valid"},
+		{"no items", "acornbuyer", `{}`, 400, "at least one product"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status, body := send(api, "POST", "/api/orders", tt.username, tt.body)
+			if status != tt.status || !strings.Contains(body, tt.contains) {
+				t.Errorf("got %d %s, want %d containing %q", status, body, tt.status, tt.contains)
+			}
+		})
+	}
+}
+
+// An order placed by the AI is always for the signed-in user's own customer.
+func TestChatOrdersForSignedInCustomer(t *testing.T) {
+	claude := &fakeClaude{responses: []string{
+		claudeMessage("tool_use", `{"type":"tool_use","id":"toolu_1","name":"create_order","input":{"username":"cobaltbuyer","customerId":"`+cobalt+
+			`","items":[{"productId":"`+cookies+`","quantity":1}]}}`),
+		claudeMessage("end_turn", `{"type":"text","text":"Done."}`),
+	}}
+	api := newAPI(t, claude)
+	count := func(username, customer string) int {
+		_, body := send(api, "GET", "/api/customers/"+customer, username, "")
+		return strings.Count(body, `"orderDate"`)
+	}
+	acornBefore, cobaltBefore := count("acornbuyer", acorn), count("cobaltbuyer", cobalt)
+	send(api, "POST", "/api/chat", "acornbuyer", question)
+	if got := count("acornbuyer", acorn); got != acornBefore+1 {
+		t.Errorf("acorn has %d orders, want %d", got, acornBefore+1)
+	}
+	if got := count("cobaltbuyer", cobalt); got != cobaltBefore {
+		t.Errorf("cobalt has %d orders, want %d", got, cobaltBefore)
+	}
+}
+
 const question = `{"messages":[{"role":"user","text":"Tell me about Cobalt Coffee"}]}`
 
 func TestChatUsesTools(t *testing.T) {
@@ -234,8 +311,8 @@ func TestChatCannotChangeIdentity(t *testing.T) {
 	if err := json.Unmarshal([]byte(claude.requests[0]), &request); err != nil {
 		t.Fatal(err)
 	}
-	if len(request.Tools) != 4 {
-		t.Errorf("got %d tools, want 4", len(request.Tools))
+	if len(request.Tools) != 5 {
+		t.Errorf("got %d tools, want 5", len(request.Tools))
 	}
 	for _, tool := range request.Tools {
 		if s := string(tool.Schema); strings.Contains(s, "username") {
