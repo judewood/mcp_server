@@ -1,15 +1,18 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,11 +25,15 @@ import (
 )
 
 const (
-	acorn  = "33ceac7d-e100-45a1-a948-096b2d09ad82" // managed by swiftfalcon
-	cobalt = "14b7afb5-2803-4342-bb7c-27ca6059c467" // managed by cosmicmole
+	requestID = "0b9f6a52-7c1e-4f0e-9d3a-5e2b8c4d1f60"
+	acorn     = "33ceac7d-e100-45a1-a948-096b2d09ad82" // managed by swiftfalcon
+	cobalt    = "14b7afb5-2803-4342-bb7c-27ca6059c467" // managed by cosmicmole
 )
 
-var mcpServer *mcpclient.Client
+var (
+	mcpServer     *mcpclient.Client
+	mcpServerLogs string // file
+)
 
 // The tests use the real MCP server, and a stand-in for Claude.
 func TestMain(m *testing.M) {
@@ -44,7 +51,14 @@ func run(m *testing.M) int {
 		log.Printf("build MCP server: %v\n%s", err, out)
 		return 1
 	}
-	mcpServer, err = mcpclient.Connect(context.Background(), bin)
+	mcpServerLogs = filepath.Join(dir, "log")
+	logFile, err := os.Create(mcpServerLogs)
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
+	defer logFile.Close()
+	mcpServer, err = mcpclient.Connect(context.Background(), bin, logFile)
 	if err != nil {
 		log.Print(err)
 		return 1
@@ -91,6 +105,7 @@ func newAPI(t *testing.T, claude *fakeClaude) http.Handler {
 
 func send(api http.Handler, method, path, username, body string) (int, string) {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("X-Request-ID", requestID)
 	if username != "" {
 		r.Header.Set("X-Username", username)
 	}
@@ -108,6 +123,7 @@ func TestCustomerAccess(t *testing.T) {
 	}{
 		{"CSM lists", "/api/customers", "swiftfalcon", 200, "Acorn Skincare"},
 		{"CSM gets own", "/api/customers/" + acorn, "swiftfalcon", 200, "hello@acorn-skincare.example"},
+		{"includes orders", "/api/customers/" + acorn, "swiftfalcon", 200, `"total":`},
 		{"CSM refused other", "/api/customers/" + cobalt, "swiftfalcon", 403, "not an account manager"},
 		{"supervisor gets any", "/api/customers/" + cobalt, "luckyheron", 200, "Cobalt Coffee"},
 		{"CSM and supervisor gets any", "/api/customers/" + cobalt, "quietotter", 200, "Cobalt Coffee"},
@@ -124,7 +140,7 @@ func TestCustomerAccess(t *testing.T) {
 			if status != tt.status || !strings.Contains(body, tt.contains) {
 				t.Errorf("got %d %s, want %d containing %q", status, body, tt.status, tt.contains)
 			}
-			if status != 200 && strings.Contains(body, "@") {
+			if status != 200 && (strings.Contains(body, "@") || strings.Contains(body, "orders")) {
 				t.Errorf("refusal includes customer details: %s", body)
 			}
 		})
@@ -196,6 +212,99 @@ func TestCustomerToolsIgnoreSuppliedClaims(t *testing.T) {
 	send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon", question)
 	if len(claude.requests) != 2 || strings.Contains(claude.requests[1], "team@cobalt-coffee.example") {
 		t.Errorf("supplied claims were not ignored: %v", claude.requests)
+	}
+}
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return &logs
+}
+
+// checkLogs checks that each line is JSON with the request ID, and returns them
+// without the time.
+func checkLogs(t *testing.T, logs, requestID string) []string {
+	t.Helper()
+	var lines []string
+	for line := range strings.Lines(logs) {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Errorf("not JSON: %s", line)
+			continue
+		}
+		if entry["requestId"] != requestID {
+			t.Errorf("request ID is not %s: %s", requestID, line)
+		}
+		delete(entry, "time")
+		delete(entry, "requestId")
+		b, _ := json.Marshal(entry)
+		lines = append(lines, string(b))
+	}
+	return lines
+}
+
+func TestChatLogs(t *testing.T) {
+	logs := captureLogs(t)
+	before, err := os.ReadFile(mcpServerLogs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claude := &fakeClaude{responses: []string{
+		claudeMessage("tool_use", `{"type":"tool_use","id":"toolu_1","name":"get_customer","input":{"customerId":"`+acorn+`"}}`),
+		claudeMessage("end_turn", `{"type":"text","text":"the reply"}`),
+	}}
+	send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon",
+		`{"messages":[{"role":"user","text":"old question"},{"role":"assistant","text":"old reply"},{"role":"user","text":"new\nquestion"}]}`)
+
+	listArgs := `"args":{"username":"swiftfalcon"}`
+	getArgs := `"args":{"customerId":"` + acorn + `","username":"swiftfalcon"}`
+	want := []string{
+		`{"level":"INFO","msg":"chat input","text":"new\nquestion","username":"swiftfalcon"}`,
+		`{` + listArgs + `,"caller":"api","level":"INFO","msg":"tool call","tool":"list_customers"}`,
+		`{` + getArgs + `,"caller":"ai","level":"INFO","msg":"tool call","tool":"get_customer"}`,
+		`{"level":"INFO","msg":"chat reply","text":"the reply","username":"swiftfalcon"}`,
+	}
+	if got := checkLogs(t, logs.String(), requestID); !slices.Equal(got, want) {
+		t.Errorf("API logs:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	after, err := os.ReadFile(mcpServerLogs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = []string{
+		`{"app":"mcp-server",` + listArgs + `,"level":"INFO","msg":"tool call received","tool":"list_customers"}`,
+		`{"app":"mcp-server",` + getArgs + `,"level":"INFO","msg":"tool call received","tool":"get_customer"}`,
+	}
+	if got := checkLogs(t, string(after[len(before):]), requestID); !slices.Equal(got, want) {
+		t.Errorf("MCP server logs:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestErrorLogs(t *testing.T) {
+	logs := captureLogs(t)
+	send(newAPI(t, &fakeClaude{status: 500}), "POST", "/api/chat", "swiftfalcon", question)
+	lines := checkLogs(t, logs.String(), requestID)
+	if len(lines) == 0 || !strings.Contains(lines[len(lines)-1], `"level":"ERROR","msg":"AI request failed"`) {
+		t.Errorf("error not logged: %v", lines)
+	}
+}
+
+func TestRequestIDIsReplacedIfInvalid(t *testing.T) {
+	for _, id := range []string{"", "not a GUID"} {
+		logs := captureLogs(t)
+		r := httptest.NewRequest("GET", "/api/customers", nil)
+		r.Header.Set("X-Username", "swiftfalcon")
+		r.Header.Set("X-Request-ID", id)
+		w := httptest.NewRecorder()
+		newAPI(t, &fakeClaude{}).ServeHTTP(w, r)
+		got := w.Header().Get("X-Request-ID")
+		if got == id || len(got) != 36 {
+			t.Errorf("%q: got request ID %q", id, got)
+		}
+		checkLogs(t, logs.String(), got)
 	}
 }
 

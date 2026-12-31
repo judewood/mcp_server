@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,13 +14,16 @@ import (
 	"mcp-server-one/internal/api/assistant"
 	"mcp-server-one/internal/api/httpapi"
 	"mcp-server-one/internal/api/mcpclient"
+	"mcp-server-one/internal/logging"
 
 	"github.com/joho/godotenv"
 )
 
 func main() {
+	logging.Setup("api")
 	if err := run(); err != nil {
-		log.Fatal(err)
+		slog.Error("API stopped", "error", err)
+		os.Exit(1)
 	}
 }
 
@@ -38,7 +41,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	mcp, err := mcpclient.Connect(ctx, serverPath)
+	mcp, err := mcpclient.Connect(ctx, serverPath, os.Stderr)
 	if err != nil {
 		return err
 	}
@@ -56,7 +59,7 @@ func run() error {
 		err := mcp.Wait()
 		failed <- errors.Join(errors.New("the MCP server stopped"), err)
 	}()
-	log.Printf("API listening on http://%s", addr)
+	slog.Info("API listening", "url", "http://"+addr)
 
 	select {
 	case <-ctx.Done():

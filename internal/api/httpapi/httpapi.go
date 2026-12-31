@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"mcp-server-one/internal/api/assistant"
 	"mcp-server-one/internal/api/mcpclient"
+	"mcp-server-one/internal/logging"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 )
@@ -34,7 +34,17 @@ func New(mcp *mcpclient.Client, a *assistant.Assistant) http.Handler {
 	mux.HandleFunc("GET /api/customers", h.listCustomers)
 	mux.HandleFunc("GET /api/customers/{id}", h.getCustomer)
 	mux.HandleFunc("POST /api/chat", h.chat)
-	return mux
+	return withRequestID(mux)
+}
+
+// withRequestID uses the UI's request ID, so that one ID follows a request
+// through every app's logs.
+func withRequestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := logging.WithRequestID(r.Context(), r.Header.Get("X-Request-ID"))
+		w.Header().Set("X-Request-ID", logging.RequestID(ctx))
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 // identity reads who the request is from. The username is taken on trust:
@@ -50,35 +60,35 @@ func identity(r *http.Request) (mcpclient.Identity, bool) {
 func (h *handler) listCustomers(w http.ResponseWriter, r *http.Request) {
 	id, ok := identity(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "a username is required")
+		writeError(r.Context(), w, http.StatusUnauthorized, "a username is required")
 		return
 	}
 	customers, err := h.mcp.ListCustomers(r.Context(), id)
 	if err != nil {
-		writeMCPError(w, err)
+		writeMCPError(r.Context(), w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"customers": customers})
+	writeJSON(r.Context(), w, http.StatusOK, map[string]any{"customers": customers})
 }
 
 func (h *handler) getCustomer(w http.ResponseWriter, r *http.Request) {
 	id, ok := identity(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "a username is required")
+		writeError(r.Context(), w, http.StatusUnauthorized, "a username is required")
 		return
 	}
 	customer, err := h.mcp.GetCustomer(r.Context(), id, r.PathValue("id"))
 	if err != nil {
-		writeMCPError(w, err)
+		writeMCPError(r.Context(), w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"customer": customer})
+	writeJSON(r.Context(), w, http.StatusOK, map[string]any{"customer": customer})
 }
 
 func (h *handler) chat(w http.ResponseWriter, r *http.Request) {
 	id, ok := identity(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "a username is required")
+		writeError(r.Context(), w, http.StatusUnauthorized, "a username is required")
 		return
 	}
 
@@ -86,29 +96,33 @@ func (h *handler) chat(w http.ResponseWriter, r *http.Request) {
 		Messages []assistant.Message `json:"messages"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "the request is not valid, or is too long")
+		writeError(r.Context(), w, http.StatusBadRequest, "the request is not valid, or is too long")
 		return
 	}
 	if !validConversation(body.Messages) {
-		writeError(w, http.StatusBadRequest, "messages must alternate between user and assistant, starting and ending with user")
+		writeError(r.Context(), w, http.StatusBadRequest, "messages must alternate between user and assistant, starting and ending with user")
 		return
 	}
+
+	// Only the last message is new: the UI resends the conversation each time.
+	logging.From(r.Context()).Info("chat input", "username", id.Username, "text", body.Messages[len(body.Messages)-1].Text)
 
 	ctx, cancel := context.WithTimeout(r.Context(), chatTimeout)
 	defer cancel()
 
 	// Check access first, so that unauthorised users can't run up AI costs.
 	if _, err := h.mcp.ListCustomers(ctx, id); err != nil {
-		writeMCPError(w, err)
+		writeMCPError(ctx, w, err)
 		return
 	}
 
 	reply, err := h.assistant.Reply(ctx, id, body.Messages)
 	if err != nil {
-		writeAssistantError(w, err)
+		writeAssistantError(ctx, w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reply": reply})
+	logging.From(ctx).Info("chat reply", "username", id.Username, "text", reply)
+	writeJSON(ctx, w, http.StatusOK, map[string]any{"reply": reply})
 }
 
 func validConversation(messages []assistant.Message) bool {
@@ -127,51 +141,51 @@ func validConversation(messages []assistant.Message) bool {
 	return true
 }
 
-func writeMCPError(w http.ResponseWriter, err error) {
+func writeMCPError(ctx context.Context, w http.ResponseWriter, err error) {
 	var denied *mcpclient.DeniedError
 	if errors.As(err, &denied) {
-		writeError(w, http.StatusForbidden, denied.Reason)
+		writeError(ctx, w, http.StatusForbidden, denied.Reason)
 		return
 	}
-	log.Printf("MCP server: %v", err)
-	writeError(w, http.StatusBadGateway, "the customer service is unavailable")
+	logging.From(ctx).Error("MCP server request failed", "error", err)
+	writeError(ctx, w, http.StatusBadGateway, "the customer service is unavailable")
 }
 
-func writeAssistantError(w http.ResponseWriter, err error) {
-	log.Printf("assistant: %v", err)
+func writeAssistantError(ctx context.Context, w http.ResponseWriter, err error) {
+	logging.From(ctx).Error("AI request failed", "error", err)
 	const notSetUp = "the AI is not set up: the API has no valid Claude credentials"
 	// The SDK doesn't export its error for missing credentials.
 	if strings.Contains(err.Error(), "no Anthropic credentials found") {
-		writeError(w, http.StatusServiceUnavailable, notSetUp)
+		writeError(ctx, w, http.StatusServiceUnavailable, notSetUp)
 		return
 	}
 	var apiErr *anthropic.Error
 	if errors.As(err, &apiErr) {
 		switch apiErr.StatusCode {
 		case http.StatusUnauthorized, http.StatusForbidden:
-			writeError(w, http.StatusServiceUnavailable, notSetUp)
+			writeError(ctx, w, http.StatusServiceUnavailable, notSetUp)
 			return
 		case http.StatusTooManyRequests:
-			writeError(w, http.StatusServiceUnavailable, "the AI is busy, try again shortly")
+			writeError(ctx, w, http.StatusServiceUnavailable, "the AI is busy, try again shortly")
 			return
 		}
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		writeError(w, http.StatusGatewayTimeout, "the AI took too long to reply")
+		writeError(ctx, w, http.StatusGatewayTimeout, "the AI took too long to reply")
 		return
 	}
-	writeError(w, http.StatusBadGateway, "the AI is unavailable")
+	writeError(ctx, w, http.StatusBadGateway, "the AI is unavailable")
 }
 
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
+func writeError(ctx context.Context, w http.ResponseWriter, status int, message string) {
+	writeJSON(ctx, w, status, map[string]string{"error": message})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
+func writeJSON(ctx context.Context, w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
-		log.Printf("write response: %v", err)
+		logging.From(ctx).Error("could not write response", "error", err)
 	}
 }

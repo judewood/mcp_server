@@ -1,0 +1,50 @@
+package products
+
+import "slices"
+
+const (
+	ShampooID    = "315c2d1f-a5ae-414f-81a4-d3af15e2edec"
+	SoapID       = "118d4f99-12f6-42e4-8341-bb6db3508ec7"
+	LipstickID   = "03827874-984b-4175-9b9d-aa5ee18c08f1"
+	ToothbrushID = "f2a95f1f-fe76-49ab-b6f2-b974236ed6e2"
+	CandleID     = "66f261f3-2004-4521-afc9-2d660c72c2a5"
+	CoffeeID     = "eaafb557-071f-47d9-bb69-35fc4cf0dd06"
+	TeaID        = "a138a8a3-8200-43a2-b160-4d91aeebf14a"
+	ChocolateID  = "8898c922-63ac-4db5-84b5-08a7c5b3f067"
+	CookiesID    = "43b5d6a4-5f3a-4d6b-8905-7ab965b8d138"
+	DogTreatsID  = "9b3ddfc5-90d8-4a11-ad9b-d6651c288d7a"
+	SocksID      = "d30c041e-f084-499e-af6f-3c71fc70b6e2"
+	GiftBoxID    = "0be49371-084f-40d1-9ca3-8be95da78304"
+)
+
+type Product struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Price int    `json:"price"` // pence
+	Image string `json:"image"` // an emoji
+}
+
+// catalog is placeholder data until products are moved to a database.
+var catalog = []Product{
+	{ID: ShampooID, Name: "Shampoo", Price: 850, Image: "🧴"},
+	{ID: SoapID, Name: "Soap Bar", Price: 399, Image: "🧼"},
+	{ID: LipstickID, Name: "Lipstick", Price: 1499, Image: "💄"},
+	{ID: ToothbrushID, Name: "Toothbrush", Price: 475, Image: "🪥"},
+	{ID: CandleID, Name: "Scented Candle", Price: 1800, Image: "🕯️"},
+	{ID: CoffeeID, Name: "Coffee Beans", Price: 1250, Image: "☕"},
+	{ID: TeaID, Name: "Tea Selection", Price: 925, Image: "🍵"},
+	{ID: ChocolateID, Name: "Chocolate Box", Price: 1399, Image: "🍫"},
+	{ID: CookiesID, Name: "Cookies", Price: 599, Image: "🍪"},
+	{ID: DogTreatsID, Name: "Dog Treats", Price: 725, Image: "🦴"},
+	{ID: SocksID, Name: "Sports Socks", Price: 1000, Image: "🧦"},
+	{ID: GiftBoxID, Name: "Gift Box", Price: 3500, Image: "🎁"},
+}
+
+// FindByID looks up a product by GUID.
+func FindByID(id string) (Product, bool) {
+	i := slices.IndexFunc(catalog, func(p Product) bool { return p.ID == id })
+	if i < 0 {
+		return Product{}, false
+	}
+	return catalog[i], true
+}

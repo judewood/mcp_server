@@ -18,7 +18,7 @@ The API starts the MCP server itself: `web UI -> API -> MCP server`.
 |---|---|---|
 | `verify_user` | `username`, `claims` | Whether the user exists and holds **all** of the claims |
 | `list_customers` | `username` | `id` and `name` of each customer the user can view |
-| `get_customer` | `username`, `customerId` (GUID) | The customer's details |
+| `get_customer` | `username`, `customerId` (GUID) | The customer's details and orders |
 
 Claims: `CSM`, `CSM Supervisor`, `Developer`, `DevOps`. Usernames and claims are case sensitive.
 
@@ -28,6 +28,8 @@ The customer tools look up the user's claims themselves (in `internal/mcp-server
 - `CSM` can view only customers they are an account manager for
 - no other claim allows viewing customers
 
+Prices and totals are in pence (`850` is £8.50), and each order's total is worked out from current product prices.
+
 If a check fails, `authorised` is `false`, `reason` says why (customer tools only) and no customer details are returned.
 
 ## Code layout
@@ -35,10 +37,11 @@ If a check fails, `authorised` is `false`, `reason` says why (customer tools onl
 - `cmd/mcp-server`, `cmd/api`: start each Go app
 - `internal/mcp-server/tools`: tool definitions; add new tools to `Register` in `tools.go`
 - `internal/mcp-server/handlers`: code that runs when a tool is called, including the access rules
-- `internal/mcp-server/users`, `internal/mcp-server/customers`: test data and lookups
+- `internal/mcp-server/users`, `customers`, `products`, `orders`: test data and lookups
 - `internal/api/httpapi`: HTTP routes; `identity` is where a real login would go
 - `internal/api/assistant`: the AI and its instructions
 - `internal/api/mcpclient`: runs the MCP server and calls its tools
+- `internal/logging`: JSON logs and request IDs, used by both Go apps
 - `web/src`: the UI
 
 ## Run the app
@@ -75,6 +78,10 @@ These can also be set in `.env`:
 |---|---|
 | `API_ADDR` | `127.0.0.1:8080` |
 | `MCP_SERVER_PATH` | `./bin/mcp-service` |
+
+## Logs
+
+Both Go apps log JSON to the terminal running `make api`. The UI creates a request ID for each call, which the API passes on to the MCP server, so you can follow one request through both by its `requestId`. Logs include what users type and the AI's replies.
 
 ## Test
 
@@ -167,6 +174,34 @@ printf '%s\n' \
     "contactEmail": "hello@acorn-skincare.example",
     "accountManagers": [
       "swiftfalcon"
+    ],
+    "orders": [
+      {
+        "id": "2abdb0dc-d2b6-466f-b5fe-4ae479684fa9",
+        "items": [
+          {
+            "productId": "a138a8a3-8200-43a2-b160-4d91aeebf14a",
+            "name": "Tea Selection",
+            "image": "🍵",
+            "price": 925,
+            "quantity": 20
+          }
+        ],
+        "total": 18500
+      },
+      {
+        "id": "01eaa039-aa21-46ff-a199-d305698758aa",
+        "items": [
+          {
+            "productId": "118d4f99-12f6-42e4-8341-bb6db3508ec7",
+            "name": "Soap Bar",
+            "image": "🧼",
+            "price": 399,
+            "quantity": 10
+          }
+        ],
+        "total": 3990
+      }
     ]
   }
 }

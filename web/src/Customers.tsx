@@ -28,6 +28,12 @@ export function Customers({ user, customers }: Props) {
   )
 }
 
+const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
+
+function pounds(pence: number) {
+  return currency.format(pence / 100)
+}
+
 function Details({ user, id }: { user: User; id: string }) {
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [error, setError] = useState('')
@@ -61,6 +67,24 @@ function Details({ user, id }: { user: User; id: string }) {
       <dd>{customer.accountManagers.join(', ')}</dd>
       <dt>ID</dt>
       <dd>{customer.id}</dd>
+      <dt>Orders ({customer.orders.length})</dt>
+      {customer.orders.map((order) => (
+        <dd key={order.id} className="order">
+          <small>{order.id}</small>
+          <ul>
+            {order.items.map((item) => (
+              <li key={item.productId}>
+                <span aria-hidden="true">{item.image}</span>
+                <span>
+                  {item.quantity} × {item.name}
+                </span>
+                <span>{pounds(item.price * item.quantity)}</span>
+              </li>
+            ))}
+          </ul>
+          <strong>Total {pounds(order.total)}</strong>
+        </dd>
+      ))}
     </dl>
   )
 }
