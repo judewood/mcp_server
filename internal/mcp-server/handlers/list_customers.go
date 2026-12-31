@@ -27,7 +27,7 @@ func ListCustomers(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallT
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	user, found, authorised, reason := customerViewer(username)
+	user, found, authorised, reason := viewer(username)
 	result := ListCustomersResult{
 		UserFound:  found,
 		Authorised: authorised,

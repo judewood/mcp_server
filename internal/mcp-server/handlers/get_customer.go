@@ -14,14 +14,16 @@ type CustomerDetails struct {
 	ID              string         `json:"id"`
 	Name            string         `json:"name"`
 	ContactEmail    string         `json:"contactEmail"`
-	AccountManagers []string       `json:"accountManagers"`
+	AccountManagers []string       `json:"accountManagers,omitempty"` // staff only
 	Orders          []OrderDetails `json:"orders"`
 }
 
 type OrderDetails struct {
-	ID    string      `json:"id"`
-	Items []OrderItem `json:"items"`
-	Total int         `json:"total"`
+	ID          string      `json:"id"`
+	OrderDate   string      `json:"orderDate"`
+	PaymentDate *string     `json:"paymentDate"` // null if not paid yet
+	Items       []OrderItem `json:"items"`
+	Total       int         `json:"total"`
 }
 
 // OrderItem includes the product's details so that callers don't need to look
@@ -41,9 +43,7 @@ type GetCustomerResult struct {
 	Customer   *CustomerDetails `json:"customer,omitempty"`
 }
 
-// GetCustomer returns a customer's details only if the user holds the CSM
-// Supervisor claim, or holds the CSM claim and is an account manager for that
-// customer.
+// GetCustomer returns a customer's details if canViewCustomer allows it.
 func GetCustomer(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	username, err := request.RequireString("username")
 	if err != nil {
@@ -54,7 +54,7 @@ func GetCustomer(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	user, found, authorised, reason := customerViewer(username)
+	user, found, authorised, reason := viewer(username)
 	if !authorised {
 		return mcp.NewToolResultJSON(GetCustomerResult{UserFound: found, Reason: reason})
 	}
@@ -65,13 +65,16 @@ func GetCustomer(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 		// customers exist.
 		return mcp.NewToolResultJSON(GetCustomerResult{
 			UserFound: true,
-			Reason:    "customer not found, or user is not an account manager for it",
+			Reason:    "customer not found, or user can't view it",
 		})
 	}
 
 	details, err := customerDetails(customer)
 	if err != nil {
 		return nil, err
+	}
+	if !isStaffViewer(user) {
+		details.AccountManagers = nil // staff usernames are not for customers
 	}
 	return mcp.NewToolResultJSON(GetCustomerResult{
 		UserFound:  true,
@@ -93,7 +96,9 @@ func customerDetails(c customers.Customer) (*CustomerDetails, error) {
 		if err != nil {
 			return nil, err
 		}
-		order := OrderDetails{ID: o.ID, Items: []OrderItem{}, Total: total}
+		order := OrderDetails{
+			ID: o.ID, OrderDate: o.OrderDate, PaymentDate: o.PaymentDate, Items: []OrderItem{}, Total: total,
+		}
 		for _, item := range o.Items {
 			p, ok := products.FindByID(item.ProductID)
 			if !ok {

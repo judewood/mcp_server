@@ -7,14 +7,18 @@ const (
 	ClaimCSMSupervisor = "CSM Supervisor"
 	ClaimDeveloper     = "Developer"
 	ClaimDevOps        = "DevOps"
+	ClaimCustomer      = "Customer"
 )
 
 // AllClaims lists every claim a user can hold.
-var AllClaims = []string{ClaimCSM, ClaimCSMSupervisor, ClaimDeveloper, ClaimDevOps}
+var AllClaims = []string{ClaimCSM, ClaimCSMSupervisor, ClaimDeveloper, ClaimDevOps, ClaimCustomer}
 
 type User struct {
 	Username string
 	Claims   []string
+	// CustomerID is the customer that a user with the Customer claim belongs to.
+	// It is empty for everyone else.
+	CustomerID string
 }
 
 // Directory is placeholder data until a real user store is available.
@@ -29,6 +33,9 @@ var Directory = []User{
 	{Username: "amberlynx", Claims: []string{ClaimCSM, ClaimCSMSupervisor, ClaimDeveloper, ClaimDevOps}},
 	{Username: "nimblehare", Claims: []string{ClaimCSMSupervisor, ClaimDevOps}},
 	{Username: "stormywren", Claims: []string{ClaimCSM, ClaimDevOps}},
+
+	{Username: "acornbuyer", Claims: []string{ClaimCustomer}, CustomerID: "33ceac7d-e100-45a1-a948-096b2d09ad82"},  // Acorn Skincare
+	{Username: "cobaltbuyer", Claims: []string{ClaimCustomer}, CustomerID: "14b7afb5-2803-4342-bb7c-27ca6059c467"}, // Cobalt Coffee
 }
 
 // HasClaim reports whether the user holds a claim.

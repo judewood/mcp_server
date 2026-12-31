@@ -10,7 +10,7 @@ import (
 func listCustomers() server.ServerTool {
 	return server.ServerTool{
 		Tool: mcp.NewTool("list_customers",
-			mcp.WithDescription("List the ID and name of each customer the user can view. Use this to find the customerId that get_customer needs. The user must hold the CSM or CSM Supervisor claim, which this tool looks up, so verify_user does not need to be called first. CSM Supervisor lists every customer; CSM lists only those the user is an account manager for"),
+			mcp.WithDescription("List the ID and name of each customer the user can view. Use this to find the customerId that get_customer needs. The CSM Supervisor claim lists every customer; CSM lists those the user is an account manager for; Customer lists only the one the user belongs to. The tool looks up the claims, so verify_user does not need to be called first"),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithIdempotentHintAnnotation(true),

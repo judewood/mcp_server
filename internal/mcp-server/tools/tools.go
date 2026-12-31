@@ -9,5 +9,6 @@ func Register(s *server.MCPServer) {
 		verifyUser(),
 		getCustomer(),
 		listCustomers(),
+		listProducts(),
 	)
 }

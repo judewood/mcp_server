@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { CustomerSummary, User } from './api'
 import { Chat } from './Chat'
 import { Customers } from './Customers'
+import { Products } from './Products'
 import { Login } from './Login'
 
 export function App() {
@@ -21,7 +22,10 @@ export function App() {
       </header>
       <main>
         <Customers user={session.user} customers={session.customers} />
-        <Chat user={session.user} />
+        <div className="column">
+          <Chat user={session.user} />
+          <Products user={session.user} />
+        </div>
       </main>
     </>
   )

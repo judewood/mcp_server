@@ -39,10 +39,10 @@ export function Chat({ user }: { user: User }) {
 
   return (
     <section className="panel chat" aria-label="Ask the AI">
-      <h2>Ask about your customers</h2>
+      <h2>Ask a question</h2>
       <div className="messages" aria-live="polite">
         {messages.length === 0 && !waiting && (
-          <p className="hint">For example: who else manages my customers?</p>
+          <p className="hint">For example: which orders haven't been paid?</p>
         )}
         {messages.map((m, i) => (
           <p key={i} className={`message ${m.role}`}>
