@@ -42,7 +42,7 @@ If a check fails, `authorised` is `false`, `reason` says why (customer tools onl
 - `internal/mcp-server/handlers`: code that runs when a tool is called, including the access rules
 - `internal/mcp-server/users`, `customers`, `products`, `orders`: test data and lookups
 - `internal/api/httpapi`: HTTP routes; `identity` is where a real login would go
-- `internal/api/assistant`: the AI and its instructions
+- `internal/api/assistant`: the AI; its instructions are in `prompts.go`, one entry per version
 - `internal/api/mcpclient`: runs the MCP server and calls its tools
 - `internal/logging`: JSON logs and request IDs, used by both Go apps
 - `web/src`: the UI
