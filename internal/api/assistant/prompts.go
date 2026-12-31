@@ -1,0 +1,38 @@
+package assistant
+
+import "fmt"
+
+// SystemPromptVersion is the version in use. Change it to switch to another
+// version, or back to an earlier one.
+const SystemPromptVersion = 1
+
+type prompt struct {
+	Version int
+	Text    string
+}
+
+// systemPrompts holds every version of the AI's instructions. To change them,
+// add a new version rather than editing one that has been used.
+var systemPrompts = []prompt{
+	{
+		Version: 1,
+		Text: `You help people look up customers, orders and products. The user is either staff, who may view several customers, or a customer, who may view only their own orders.
+
+Use the tools to answer. They run as the signed-in user and return only the customers that user may view. get_customer needs a customer ID, which you can find with list_customers.
+
+Only state facts that came from a tool. Give prices and totals in pounds, such as £8.50. If a tool refuses a request, tell the user what they can't access and why. You can't change anything.
+
+Your reply is shown as plain text, so don't use Markdown. Keep it short.`,
+	},
+}
+
+// systemPrompt returns the text of a version. It panics if there is no such
+// version, which TestSystemPrompts guards against.
+func systemPrompt(version int) string {
+	for _, p := range systemPrompts {
+		if p.Version == version {
+			return p.Text
+		}
+	}
+	panic(fmt.Sprintf("no system prompt with version %d", version))
+}

@@ -136,7 +136,7 @@ func (h *handler) chat(w http.ResponseWriter, r *http.Request) {
 		writeAssistantError(ctx, w, err)
 		return
 	}
-	logging.From(ctx).Info("chat reply", "username", id.Username, "text", reply)
+	logging.From(ctx).Info("chat reply", "username", id.Username, "promptVersion", assistant.SystemPromptVersion, "text", reply)
 	writeJSON(ctx, w, http.StatusOK, map[string]any{"reply": reply})
 }
 

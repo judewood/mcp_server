@@ -18,14 +18,6 @@ const (
 	maxSteps = 8
 )
 
-const systemPrompt = `You help people look up customers, orders and products. The user is either staff, who may view several customers, or a customer, who may view only their own orders.
-
-Use the tools to answer. They run as the signed-in user and return only the customers that user may view. get_customer needs a customer ID, which you can find with list_customers.
-
-Only state facts that came from a tool. Give prices and totals in pounds, such as £8.50. If a tool refuses a request, tell the user what they can't access and why. You can't change anything.
-
-Your reply is shown as plain text, so don't use Markdown. Keep it short.`
-
 const (
 	RoleUser      = "user"
 	RoleAssistant = "assistant"
@@ -69,7 +61,7 @@ func (a *Assistant) Reply(ctx context.Context, id mcpclient.Identity, conversati
 		BetaMessageNewParams: anthropic.BetaMessageNewParams{
 			Model:        model,
 			MaxTokens:    16000,
-			System:       []anthropic.BetaTextBlockParam{{Text: systemPrompt}},
+			System:       []anthropic.BetaTextBlockParam{{Text: systemPrompt(SystemPromptVersion)}},
 			Messages:     messages,
 			OutputConfig: anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortMedium},
 			// If a safety check declines a request by mistake, retry it on another model.

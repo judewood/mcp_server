@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -305,7 +306,7 @@ func TestChatLogs(t *testing.T) {
 		`{"level":"INFO","msg":"chat input","text":"new\nquestion","username":"swiftfalcon"}`,
 		`{` + listArgs + `,"caller":"api","level":"INFO","msg":"tool call","tool":"list_customers"}`,
 		`{` + getArgs + `,"caller":"ai","level":"INFO","msg":"tool call","tool":"get_customer"}`,
-		`{"level":"INFO","msg":"chat reply","text":"the reply","username":"swiftfalcon"}`,
+		`{"level":"INFO","msg":"chat reply","promptVersion":` + strconv.Itoa(assistant.SystemPromptVersion) + `,"text":"the reply","username":"swiftfalcon"}`,
 	}
 	if got := checkLogs(t, logs.String(), requestID); !slices.Equal(got, want) {
 		t.Errorf("API logs:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
