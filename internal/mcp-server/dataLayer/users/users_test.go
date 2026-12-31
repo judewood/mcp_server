@@ -3,8 +3,8 @@ package users_test
 import (
 	"testing"
 
-	"mcp-server-one/internal/mcp-server/customers"
-	"mcp-server-one/internal/mcp-server/users"
+	"mcp-server-one/internal/mcp-server/dataLayer/customers"
+	"mcp-server-one/internal/mcp-server/dataLayer/users"
 )
 
 func TestCustomerUsersBelongToOneCustomer(t *testing.T) {

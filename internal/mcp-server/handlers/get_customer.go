@@ -3,9 +3,9 @@ package handlers
 import (
 	"context"
 	"fmt"
-	"mcp-server-one/internal/mcp-server/customers"
-	"mcp-server-one/internal/mcp-server/orders"
-	"mcp-server-one/internal/mcp-server/products"
+	"mcp-server-one/internal/mcp-server/dataLayer/customers"
+	"mcp-server-one/internal/mcp-server/dataLayer/orders"
+	"mcp-server-one/internal/mcp-server/dataLayer/products"
 
 	"github.com/mark3labs/mcp-go/mcp"
 )

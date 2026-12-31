@@ -1,8 +1,8 @@
 package tools
 
 import (
+	"mcp-server-one/internal/mcp-server/dataLayer/users"
 	"mcp-server-one/internal/mcp-server/handlers"
-	"mcp-server-one/internal/mcp-server/users"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"

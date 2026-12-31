@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"mcp-server-one/internal/mcp-server/customers"
-	"mcp-server-one/internal/mcp-server/products"
+	"mcp-server-one/internal/mcp-server/dataLayer/customers"
+	"mcp-server-one/internal/mcp-server/dataLayer/products"
 )
 
 func TestTotal(t *testing.T) {
