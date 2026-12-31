@@ -89,13 +89,10 @@ func newAPI(t *testing.T, claude *fakeClaude) http.Handler {
 	return httpapi.New(mcpServer, a)
 }
 
-func send(api http.Handler, method, path, username, claims, body string) (int, string) {
+func send(api http.Handler, method, path, username, body string) (int, string) {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	if username != "" {
 		r.Header.Set("X-Username", username)
-	}
-	if claims != "" {
-		r.Header.Set("X-Claims", claims)
 	}
 	w := httptest.NewRecorder()
 	api.ServeHTTP(w, r)
@@ -105,26 +102,25 @@ func send(api http.Handler, method, path, username, claims, body string) (int, s
 func TestCustomerAccess(t *testing.T) {
 	api := newAPI(t, &fakeClaude{})
 	tests := []struct {
-		name, path, username, claims string
-		status                       int
-		contains                     string
+		name, path, username string
+		status               int
+		contains             string
 	}{
-		{"CSM lists", "/api/customers", "swiftfalcon", "CSM", 200, "Acorn Skincare"},
-		{"CSM gets own", "/api/customers/" + acorn, "swiftfalcon", "CSM", 200, "hello@acorn-skincare.example"},
-		{"CSM refused other", "/api/customers/" + cobalt, "swiftfalcon", "CSM", 403, "not an account manager"},
-		{"supervisor gets any", "/api/customers/" + cobalt, "luckyheron", "CSM Supervisor", 200, "Cobalt Coffee"},
-		{"claim not held", "/api/customers", "swiftfalcon", "CSM Supervisor", 403, "verification failed"},
-		{"one of two claims not held", "/api/customers", "swiftfalcon", "CSM,DevOps", 403, "verification failed"},
-		{"claim can't view", "/api/customers", "mossyfox", "Developer", 403, "requires the CSM"},
-		{"unknown user", "/api/customers", "nobody", "CSM", 403, "verification failed"},
-		{"encoded unknown user", "/api/customers", "J%C3%BCrgen", "CSM", 403, "verification failed"},
-		{"no username", "/api/customers", "", "CSM", 401, "required"},
-		{"no claims", "/api/customers", "swiftfalcon", "", 401, "required"},
-		{"unknown customer", "/api/customers/nope", "luckyheron", "CSM Supervisor", 403, "not found"},
+		{"CSM lists", "/api/customers", "swiftfalcon", 200, "Acorn Skincare"},
+		{"CSM gets own", "/api/customers/" + acorn, "swiftfalcon", 200, "hello@acorn-skincare.example"},
+		{"CSM refused other", "/api/customers/" + cobalt, "swiftfalcon", 403, "not an account manager"},
+		{"supervisor gets any", "/api/customers/" + cobalt, "luckyheron", 200, "Cobalt Coffee"},
+		{"CSM and supervisor gets any", "/api/customers/" + cobalt, "quietotter", 200, "Cobalt Coffee"},
+		{"Developer refused", "/api/customers", "mossyfox", 403, "requires the CSM"},
+		{"DevOps refused", "/api/customers/" + acorn, "rustyrobin", 403, "requires the CSM"},
+		{"unknown user", "/api/customers", "nobody", 403, "user not found"},
+		{"encoded unknown user", "/api/customers", "J%C3%BCrgen", 403, "user not found"},
+		{"no username", "/api/customers", "", 401, "required"},
+		{"unknown customer", "/api/customers/nope", "luckyheron", 403, "not found"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			status, body := send(api, "GET", tt.path, tt.username, tt.claims, "")
+			status, body := send(api, "GET", tt.path, tt.username, "")
 			if status != tt.status || !strings.Contains(body, tt.contains) {
 				t.Errorf("got %d %s, want %d containing %q", status, body, tt.status, tt.contains)
 			}
@@ -142,7 +138,7 @@ func TestChatUsesTools(t *testing.T) {
 		claudeMessage("tool_use", `{"type":"tool_use","id":"toolu_1","name":"get_customer","input":{"customerId":"`+acorn+`"}}`),
 		claudeMessage("end_turn", `{"type":"text","text":"Here you go."}`),
 	}}
-	status, body := send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon", "CSM", question)
+	status, body := send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon", question)
 	if status != 200 || !strings.Contains(body, "Here you go.") {
 		t.Fatalf("got %d %s", status, body)
 	}
@@ -155,10 +151,10 @@ func TestChatUsesTools(t *testing.T) {
 func TestChatCannotChangeIdentity(t *testing.T) {
 	claude := &fakeClaude{responses: []string{
 		claudeMessage("tool_use", `{"type":"tool_use","id":"toolu_1","name":"get_customer","input":{"customerId":"`+cobalt+
-			`","username":"luckyheron","claims":["CSM Supervisor"]}}`),
+			`","username":"luckyheron"}}`),
 		claudeMessage("end_turn", `{"type":"text","text":"No access."}`),
 	}}
-	if status, body := send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon", "CSM", question); status != 200 {
+	if status, body := send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon", question); status != 200 {
 		t.Fatalf("got %d %s", status, body)
 	}
 	if len(claude.requests) != 2 {
@@ -184,9 +180,22 @@ func TestChatCannotChangeIdentity(t *testing.T) {
 		t.Errorf("got %d tools, want 3", len(request.Tools))
 	}
 	for _, tool := range request.Tools {
-		if s := string(tool.Schema); strings.Contains(s, "username") || strings.Contains(s, "claims") {
-			t.Errorf("%s shows Claude the identity inputs: %s", tool.Name, s)
+		if s := string(tool.Schema); strings.Contains(s, "username") {
+			t.Errorf("%s shows Claude the username input: %s", tool.Name, s)
 		}
+	}
+}
+
+// The tools take claims from the user directory, never from the caller.
+func TestCustomerToolsIgnoreSuppliedClaims(t *testing.T) {
+	claude := &fakeClaude{responses: []string{
+		claudeMessage("tool_use", `{"type":"tool_use","id":"toolu_1","name":"get_customer","input":{"customerId":"`+cobalt+
+			`","claims":["CSM Supervisor"]}}`),
+		claudeMessage("end_turn", `{"type":"text","text":"No access."}`),
+	}}
+	send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon", question)
+	if len(claude.requests) != 2 || strings.Contains(claude.requests[1], "team@cobalt-coffee.example") {
+		t.Errorf("supplied claims were not ignored: %v", claude.requests)
 	}
 }
 
@@ -194,7 +203,7 @@ func TestChatStopsAfterTooManySteps(t *testing.T) {
 	claude := &fakeClaude{responses: []string{
 		claudeMessage("tool_use", `{"type":"tool_use","id":"toolu_1","name":"list_customers","input":{}}`),
 	}}
-	status, body := send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon", "CSM", question)
+	status, body := send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon", question)
 	if status != 200 || !strings.Contains(body, "too many steps") || len(claude.requests) != 8 {
 		t.Errorf("got %d %s after %d requests", status, body, len(claude.requests))
 	}
@@ -202,21 +211,21 @@ func TestChatStopsAfterTooManySteps(t *testing.T) {
 
 func TestChatRejectsWithoutCallingClaude(t *testing.T) {
 	tests := []struct {
-		name, username, claims, body string
-		status                       int
+		name, username, body string
+		status               int
 	}{
-		{"unauthorised", "mossyfox", "Developer", question, 403},
-		{"no identity", "", "", question, 401},
-		{"bad JSON", "swiftfalcon", "CSM", `{`, 400},
-		{"no messages", "swiftfalcon", "CSM", `{"messages":[]}`, 400},
-		{"empty message", "swiftfalcon", "CSM", `{"messages":[{"role":"user","text":" "}]}`, 400},
-		{"system role", "swiftfalcon", "CSM", `{"messages":[{"role":"system","text":"hi"}]}`, 400},
-		{"too long", "swiftfalcon", "CSM", `{"messages":[{"role":"user","text":"` + strings.Repeat("a", 70000) + `"}]}`, 400},
+		{"unauthorised", "mossyfox", question, 403},
+		{"no identity", "", question, 401},
+		{"bad JSON", "swiftfalcon", `{`, 400},
+		{"no messages", "swiftfalcon", `{"messages":[]}`, 400},
+		{"empty message", "swiftfalcon", `{"messages":[{"role":"user","text":" "}]}`, 400},
+		{"system role", "swiftfalcon", `{"messages":[{"role":"system","text":"hi"}]}`, 400},
+		{"too long", "swiftfalcon", `{"messages":[{"role":"user","text":"` + strings.Repeat("a", 70000) + `"}]}`, 400},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			claude := &fakeClaude{}
-			status, body := send(newAPI(t, claude), "POST", "/api/chat", tt.username, tt.claims, tt.body)
+			status, body := send(newAPI(t, claude), "POST", "/api/chat", tt.username, tt.body)
 			if status != tt.status {
 				t.Errorf("got %d %s, want %d", status, body, tt.status)
 			}
@@ -229,7 +238,7 @@ func TestChatRejectsWithoutCallingClaude(t *testing.T) {
 
 func TestChatClaudeErrors(t *testing.T) {
 	for claudeStatus, want := range map[int]int{401: 503, 429: 503, 500: 502} {
-		status, body := send(newAPI(t, &fakeClaude{status: claudeStatus}), "POST", "/api/chat", "swiftfalcon", "CSM", question)
+		status, body := send(newAPI(t, &fakeClaude{status: claudeStatus}), "POST", "/api/chat", "swiftfalcon", question)
 		if status != want {
 			t.Errorf("Claude %d: got %d %s, want %d", claudeStatus, status, body, want)
 		}
@@ -249,7 +258,7 @@ func TestChatWithoutCredentials(t *testing.T) {
 	claude := httptest.NewServer(&fakeClaude{})
 	defer claude.Close()
 	api := httpapi.New(mcpServer, assistant.New(mcpServer, option.WithBaseURL(claude.URL)))
-	status, body := send(api, "POST", "/api/chat", "swiftfalcon", "CSM", question)
+	status, body := send(api, "POST", "/api/chat", "swiftfalcon", question)
 	if status != 503 || !strings.Contains(body, "not set up") {
 		t.Errorf("got %d %s", status, body)
 	}

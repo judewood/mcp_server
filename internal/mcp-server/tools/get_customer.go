@@ -2,7 +2,6 @@ package tools
 
 import (
 	"mcp-server-one/internal/mcp-server/handlers"
-	"mcp-server-one/internal/mcp-server/users"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -11,7 +10,7 @@ import (
 func getCustomer() server.ServerTool {
 	return server.ServerTool{
 		Tool: mcp.NewTool("get_customer",
-			mcp.WithDescription("Get a customer's details. The user must exist, hold all of the supplied claims, which must include CSM or CSM Supervisor. With CSM Supervisor any customer can be viewed; with CSM the user must be an account manager for the customer. Verification is done by this tool, so verify_user does not need to be called first"),
+			mcp.WithDescription("Get a customer's details. The user must hold the CSM or CSM Supervisor claim, which this tool looks up, so verify_user does not need to be called first. With CSM Supervisor any customer can be viewed; with CSM the user must be an account manager for the customer"),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithIdempotentHintAnnotation(true),
@@ -19,12 +18,6 @@ func getCustomer() server.ServerTool {
 			mcp.WithString("username",
 				mcp.Required(),
 				mcp.Description("The username of the person making the request"),
-			),
-			mcp.WithArray("claims",
-				mcp.Required(),
-				mcp.Description("The claims the user must hold; all of them are required, and at least one must be CSM or CSM Supervisor"),
-				mcp.WithStringEnumItems(users.AllClaims),
-				mcp.MinItems(1),
 			),
 			mcp.WithString("customerId",
 				mcp.Required(),

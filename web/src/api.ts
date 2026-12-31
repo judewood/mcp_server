@@ -1,6 +1,4 @@
-export const CLAIMS = ['CSM', 'CSM Supervisor', 'Developer', 'DevOps']
-
-export type User = { username: string; claims: string[] }
+export type User = { username: string }
 export type CustomerSummary = { id: string; name: string }
 export type Customer = CustomerSummary & { contactEmail: string; accountManagers: string[] }
 export type Message = { role: 'user' | 'assistant'; text: string }
@@ -12,9 +10,8 @@ async function request<T>(user: User, path: string, init: RequestInit = {}): Pro
       ...init,
       headers: {
         'Content-Type': 'application/json',
-        // Not a real login: the API takes these on trust for now.
+        // Not a real login: the API takes this on trust for now.
         'X-Username': encodeURIComponent(user.username),
-        'X-Claims': user.claims.join(','),
       },
     })
   } catch {

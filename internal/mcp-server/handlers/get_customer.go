@@ -14,15 +14,11 @@ type GetCustomerResult struct {
 	Customer   *customers.Customer `json:"customer,omitempty"`
 }
 
-// GetCustomer returns a customer's details only if the user passes the same
-// check as verify_user and either does so with the CSM Supervisor claim, or with
-// the CSM claim and is an account manager for that customer.
+// GetCustomer returns a customer's details only if the user holds the CSM
+// Supervisor claim, or holds the CSM claim and is an account manager for that
+// customer.
 func GetCustomer(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	username, err := request.RequireString("username")
-	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
-	}
-	claims, err := request.RequireStringSlice("claims")
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -31,13 +27,13 @@ func GetCustomer(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	found, authorised, reason := checkCustomerAccess(username, claims)
+	user, found, authorised, reason := customerViewer(username)
 	if !authorised {
 		return mcp.NewToolResultJSON(GetCustomerResult{UserFound: found, Reason: reason})
 	}
 
 	customer, ok := customers.FindByID(customerID)
-	if !ok || !canViewCustomer(username, claims, customer) {
+	if !ok || !canViewCustomer(user, customer) {
 		// Same response for both cases, so callers can't discover which
 		// customers exist.
 		return mcp.NewToolResultJSON(GetCustomerResult{

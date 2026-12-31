@@ -37,26 +37,20 @@ func New(mcp *mcpclient.Client, a *assistant.Assistant) http.Handler {
 	return mux
 }
 
-// identity reads who the request is from. The headers are taken on trust: this
-// is the place to check a verified login instead.
+// identity reads who the request is from. The username is taken on trust:
+// this is the place to check a verified login instead.
 func identity(r *http.Request) (mcpclient.Identity, bool) {
 	username, err := url.PathUnescape(r.Header.Get("X-Username"))
 	if err != nil || username == "" {
 		return mcpclient.Identity{}, false
 	}
-	var claims []string
-	for _, c := range strings.Split(r.Header.Get("X-Claims"), ",") {
-		if c = strings.TrimSpace(c); c != "" {
-			claims = append(claims, c)
-		}
-	}
-	return mcpclient.Identity{Username: username, Claims: claims}, len(claims) > 0
+	return mcpclient.Identity{Username: username}, true
 }
 
 func (h *handler) listCustomers(w http.ResponseWriter, r *http.Request) {
 	id, ok := identity(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "username and claims are required")
+		writeError(w, http.StatusUnauthorized, "a username is required")
 		return
 	}
 	customers, err := h.mcp.ListCustomers(r.Context(), id)
@@ -70,7 +64,7 @@ func (h *handler) listCustomers(w http.ResponseWriter, r *http.Request) {
 func (h *handler) getCustomer(w http.ResponseWriter, r *http.Request) {
 	id, ok := identity(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "username and claims are required")
+		writeError(w, http.StatusUnauthorized, "a username is required")
 		return
 	}
 	customer, err := h.mcp.GetCustomer(r.Context(), id, r.PathValue("id"))
@@ -84,7 +78,7 @@ func (h *handler) getCustomer(w http.ResponseWriter, r *http.Request) {
 func (h *handler) chat(w http.ResponseWriter, r *http.Request) {
 	id, ok := identity(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "username and claims are required")
+		writeError(w, http.StatusUnauthorized, "a username is required")
 		return
 	}
 

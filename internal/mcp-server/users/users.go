@@ -31,18 +31,29 @@ var Directory = []User{
 	{Username: "stormywren", Claims: []string{ClaimCSM, ClaimDevOps}},
 }
 
+// HasClaim reports whether the user holds a claim.
+func (u User) HasClaim(claim string) bool {
+	return slices.Contains(u.Claims, claim)
+}
+
+// Find looks up a user by username.
+func Find(username string) (User, bool) {
+	i := slices.IndexFunc(Directory, func(u User) bool { return u.Username == username })
+	if i < 0 {
+		return User{}, false
+	}
+	return Directory[i], true
+}
+
 // Authorise reports whether the user exists and whether they hold every
 // requested claim. Requesting no claims is never authorised.
 func Authorise(username string, claims []string) (found, authorised bool) {
-	i := slices.IndexFunc(Directory, func(u User) bool { return u.Username == username })
-	if i < 0 {
-		return false, false
-	}
-	if len(claims) == 0 {
-		return true, false
+	user, found := Find(username)
+	if !found || len(claims) == 0 {
+		return found, false
 	}
 	for _, c := range claims {
-		if !slices.Contains(Directory[i].Claims, c) {
+		if !user.HasClaim(c) {
 			return true, false
 		}
 	}

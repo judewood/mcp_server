@@ -17,12 +17,12 @@ The API starts the MCP server itself: `web UI -> API -> MCP server`.
 | Tool | Inputs | Returns |
 |---|---|---|
 | `verify_user` | `username`, `claims` | Whether the user exists and holds **all** of the claims |
-| `list_customers` | `username`, `claims` | `id` and `name` of each customer the user can view |
-| `get_customer` | `username`, `claims`, `customerId` (GUID) | The customer's details |
+| `list_customers` | `username` | `id` and `name` of each customer the user can view |
+| `get_customer` | `username`, `customerId` (GUID) | The customer's details |
 
 Claims: `CSM`, `CSM Supervisor`, `Developer`, `DevOps`. Usernames and claims are case sensitive.
 
-The customer tools run the `verify_user` check themselves, then apply these rules to the claims supplied:
+The customer tools look up the user's claims themselves (in `internal/mcp-server/users`), then apply these rules:
 
 - `CSM Supervisor` can view every customer
 - `CSM` can view only customers they are an account manager for
@@ -56,28 +56,25 @@ cp .env.example .env
 In one terminal, start the API:
 
 ```
-go build -o bin/jude ./cmd/mcp-server
-go run ./cmd/api
+make api
 ```
 
 In another, start the UI (needs Node 22.12 or later):
 
 ```
-cd web
-npm install
-npm run dev
+make ui
 ```
 
-Open http://localhost:5180 and enter, for example, `swiftfalcon` with `CSM`, or `luckyheron` with `CSM Supervisor`.
+Open http://localhost:5180 and enter a username, for example `swiftfalcon` (CSM) or `luckyheron` (CSM Supervisor).
 
-The AI acts only as the signed-in user: the API fills in the username and claims on every tool call, and the AI can't change them.
+The AI acts only as the signed-in user: the API fills in the username on every tool call, and the AI can't change it.
 
 These can also be set in `.env`:
 
 | Setting | Default |
 |---|---|
 | `API_ADDR` | `127.0.0.1:8080` |
-| `MCP_SERVER_PATH` | `./bin/jude` |
+| `MCP_SERVER_PATH` | `./bin/mcp-service` |
 
 ## Test
 
@@ -97,7 +94,7 @@ Each response also repeats the result as text; only `structuredContent` is shown
 ```
 printf '%s\n' \
 '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
-| ./bin/jude
+| ./bin/mcp-service
 ```
 
 ### verify_user
@@ -105,7 +102,7 @@ printf '%s\n' \
 ```
 printf '%s\n' \
 '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"verify_user","arguments":{"username":"bluebadger","claims":["Developer","DevOps"]}}}' \
-| ./bin/jude
+| ./bin/mcp-service
 ```
 
 ```json
@@ -119,8 +116,8 @@ printf '%s\n' \
 
 ```
 printf '%s\n' \
-'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_customers","arguments":{"username":"quietotter","claims":["CSM"]}}}' \
-| ./bin/jude
+'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_customers","arguments":{"username":"swiftfalcon"}}}' \
+| ./bin/mcp-service
 ```
 
 ```json
@@ -129,20 +126,24 @@ printf '%s\n' \
   "authorised": true,
   "customers": [
     {
-      "id": "88a23c96-567e-4a03-962c-b9e85f21dbf3",
-      "name": "Bramble Foods"
+      "id": "33ceac7d-e100-45a1-a948-096b2d09ad82",
+      "name": "Acorn Skincare"
     },
     {
-      "id": "dfcffa2f-5877-4b71-a074-86686649baa3",
-      "name": "Glimmer Cosmetics"
+      "id": "2e092d40-7c0e-485a-9961-e9b6ff1b0048",
+      "name": "Ember Fragrances"
     },
     {
-      "id": "6cb71d83-3096-4fcb-9d91-1aea506a6523",
-      "name": "Lavender Lane"
+      "id": "1e331c87-099e-4896-9444-2271bed8dc07",
+      "name": "Juniper Drinks"
     },
     {
       "id": "5094e6ee-fff7-462d-9894-389cb467b793",
       "name": "Orchard Baby"
+    },
+    {
+      "id": "ddc17417-e7a7-4944-b321-dae9b067cb3d",
+      "name": "Thistle Laundry"
     }
   ]
 }
@@ -152,8 +153,8 @@ printf '%s\n' \
 
 ```
 printf '%s\n' \
-'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_customer","arguments":{"username":"swiftfalcon","claims":["CSM"],"customerId":"33ceac7d-e100-45a1-a948-096b2d09ad82"}}}' \
-| ./bin/jude
+'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_customer","arguments":{"username":"swiftfalcon","customerId":"33ceac7d-e100-45a1-a948-096b2d09ad82"}}}' \
+| ./bin/mcp-service
 ```
 
 ```json
@@ -178,7 +179,7 @@ Add this to `/Users/<user>/Library/Application Support/Claude/claude_desktop_con
 ```
   "mcpServers": {
     "<your-mcp-name>": {
-      "command": "<path to this repo>/bin/jude"
+      "command": "<path to this repo>/bin/mcp-service"
     }
   }
 ```

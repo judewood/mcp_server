@@ -33,7 +33,7 @@ func run() error {
 
 	// Only listen on this machine: usernames are not verified yet.
 	addr := cmp.Or(os.Getenv("API_ADDR"), "127.0.0.1:8080")
-	serverPath := cmp.Or(os.Getenv("MCP_SERVER_PATH"), "./bin/jude")
+	serverPath := cmp.Or(os.Getenv("MCP_SERVER_PATH"), "./bin/mcp-service")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

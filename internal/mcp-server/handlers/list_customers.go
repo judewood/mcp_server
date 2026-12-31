@@ -26,12 +26,8 @@ func ListCustomers(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallT
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	claims, err := request.RequireStringSlice("claims")
-	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
-	}
 
-	found, authorised, reason := checkCustomerAccess(username, claims)
+	user, found, authorised, reason := customerViewer(username)
 	result := ListCustomersResult{
 		UserFound:  found,
 		Authorised: authorised,
@@ -40,7 +36,7 @@ func ListCustomers(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallT
 	}
 	if authorised {
 		for _, c := range customers.All() {
-			if canViewCustomer(username, claims, c) {
+			if canViewCustomer(user, c) {
 				result.Customers = append(result.Customers, CustomerSummary{ID: c.ID, Name: c.Name})
 			}
 		}
