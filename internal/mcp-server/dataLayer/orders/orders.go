@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"mcp-server-one/internal/mcp-server/products"
+	"mcp-server-one/internal/mcp-server/dataLayer/products"
 
 	"github.com/google/uuid"
 )

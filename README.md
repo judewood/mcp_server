@@ -24,7 +24,7 @@ The API starts the MCP server itself: `web UI -> API -> MCP server`.
 
 Claims: `CSM`, `CSM Supervisor`, `Developer`, `DevOps`, `Customer`. Usernames and claims are case sensitive.
 
-The customer and product tools look up the user's claims themselves (in `internal/mcp-server/users`), then apply these rules:
+The customer and product tools look up the user's claims themselves (in `internal/mcp-server/dataLayer/users`), then apply these rules:
 
 - `CSM Supervisor` can view every customer
 - `CSM` can view only customers they are an account manager for
@@ -44,7 +44,7 @@ If a check fails, `authorised` is `false`, `reason` says why (customer tools onl
 - `cmd/mcp-server`, `cmd/api`: start each Go app
 - `internal/mcp-server/tools`: tool definitions; add new tools to `Register` in `tools.go`
 - `internal/mcp-server/handlers`: code that runs when a tool is called, including the access rules
-- `internal/mcp-server/users`, `customers`, `products`, `orders`: test data and lookups
+- `internal/mcp-server/dataLayer/users`, `customers`, `products`, `orders`: test data and lookups
 - `internal/api/httpapi`: HTTP routes; `identity` is where a real login would go
 - `internal/api/assistant`: the AI; its instructions are in `prompts.go`, one entry per version
 - `internal/api/mcpclient`: runs the MCP server and calls its tools

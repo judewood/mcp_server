@@ -2,8 +2,8 @@ package handlers
 
 import (
 	"context"
-	"mcp-server-one/internal/mcp-server/orders"
-	"mcp-server-one/internal/mcp-server/users"
+	"mcp-server-one/internal/mcp-server/dataLayer/orders"
+	"mcp-server-one/internal/mcp-server/dataLayer/users"
 
 	"github.com/mark3labs/mcp-go/mcp"
 )

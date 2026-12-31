@@ -1,8 +1,8 @@
 package handlers
 
 import (
-	"mcp-server-one/internal/mcp-server/customers"
-	"mcp-server-one/internal/mcp-server/users"
+	"mcp-server-one/internal/mcp-server/dataLayer/customers"
+	"mcp-server-one/internal/mcp-server/dataLayer/users"
 )
 
 const (
