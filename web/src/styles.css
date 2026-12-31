@@ -37,10 +37,18 @@ dt { color: var(--muted); font-size: 0.85rem; }
 dd { margin: 0 0 0.4rem; }
 
 .order { border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.75rem; }
+.dates { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.unpaid { color: var(--error); font-weight: 600; }
 .order small { color: var(--muted); }
 .order ul { list-style: none; margin: 0.25rem 0; padding: 0; }
 .customers .order li { display: grid; grid-template-columns: 1.5rem 1fr auto; gap: 0.5rem; border: 0; }
 .order strong { display: block; text-align: right; }
+
+.column { display: grid; gap: 1rem; min-width: 0; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; color: var(--muted); font-size: 0.85rem; font-weight: normal; }
+th, td { padding: 0.35rem 0.25rem; border-top: 1px solid var(--line); }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
 
 .messages { height: 24rem; overflow-y: auto; margin-bottom: 0.75rem; }
 .message { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 8px; width: fit-content; max-width: 90%; }

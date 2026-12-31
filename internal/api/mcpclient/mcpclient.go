@@ -32,14 +32,16 @@ type Customer struct {
 	ID              string   `json:"id"`
 	Name            string   `json:"name"`
 	ContactEmail    string   `json:"contactEmail"`
-	AccountManagers []string `json:"accountManagers"`
+	AccountManagers []string `json:"accountManagers,omitempty"` // staff only
 	Orders          []Order  `json:"orders"`
 }
 
 type Order struct {
-	ID    string      `json:"id"`
-	Items []OrderItem `json:"items"`
-	Total int         `json:"total"` // pence
+	ID          string      `json:"id"`
+	OrderDate   string      `json:"orderDate"`
+	PaymentDate *string     `json:"paymentDate"` // null if not paid yet
+	Items       []OrderItem `json:"items"`
+	Total       int         `json:"total"` // pence
 }
 
 type OrderItem struct {
@@ -48,6 +50,15 @@ type OrderItem struct {
 	Image     string `json:"image"`
 	Price     int    `json:"price"` // pence
 	Quantity  int    `json:"quantity"`
+}
+
+type Product struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Price   int    `json:"price"` // pence
+	Image   string `json:"image"`
+	InStock bool   `json:"inStock"`
+	Stock   *int   `json:"stock,omitempty"` // staff only
 }
 
 // DeniedError means the MCP server refused the request for this user.
@@ -108,6 +119,22 @@ func (c *Client) ListCustomers(ctx context.Context, id Identity) ([]CustomerSumm
 		return nil, &DeniedError{Reason: out.Reason}
 	}
 	return out.Customers, nil
+}
+
+// ListProducts returns every product, if the user can view them.
+func (c *Client) ListProducts(ctx context.Context, id Identity) ([]Product, error) {
+	var out struct {
+		Authorised bool      `json:"authorised"`
+		Reason     string    `json:"reason"`
+		Products   []Product `json:"products"`
+	}
+	if err := c.call(ctx, "list_products", withIdentity(nil, id), &out); err != nil {
+		return nil, err
+	}
+	if !out.Authorised {
+		return nil, &DeniedError{Reason: out.Reason}
+	}
+	return out.Products, nil
 }
 
 // GetCustomer returns one customer's details, if the user can view them.

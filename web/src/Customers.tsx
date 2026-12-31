@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import { errorText, getCustomer, type Customer, type CustomerSummary, type User } from './api'
+import { errorText, getCustomer, pounds, type Customer, type CustomerSummary, type User } from './api'
 
 type Props = { user: User; customers: CustomerSummary[] }
 
 export function Customers({ user, customers }: Props) {
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(
+    customers.length === 1 ? customers[0].id : null,
+  )
 
   return (
     <section className="panel" aria-label="Customer list">
-      <h2>Your customers ({customers.length})</h2>
+      <h2>Customers ({customers.length})</h2>
       {customers.length === 0 && <p>You have no customers to view.</p>}
       <ul className="customers">
         {customers.map((c) => (
@@ -28,10 +30,8 @@ export function Customers({ user, customers }: Props) {
   )
 }
 
-const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
-
-function pounds(pence: number) {
-  return currency.format(pence / 100)
+function formatDate(date: string) {
+  return new Date(date).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })
 }
 
 function Details({ user, id }: { user: User; id: string }) {
@@ -63,13 +63,25 @@ function Details({ user, id }: { user: User; id: string }) {
       <dd>
         <a href={`mailto:${customer.contactEmail}`}>{customer.contactEmail}</a>
       </dd>
-      <dt>Account managers</dt>
-      <dd>{customer.accountManagers.join(', ')}</dd>
+      {customer.accountManagers && (
+        <>
+          <dt>Account managers</dt>
+          <dd>{customer.accountManagers.join(', ')}</dd>
+        </>
+      )}
       <dt>ID</dt>
       <dd>{customer.id}</dd>
       <dt>Orders ({customer.orders.length})</dt>
       {customer.orders.map((order) => (
         <dd key={order.id} className="order">
+          <div className="dates">
+            <span>Ordered {formatDate(order.orderDate)}</span>
+            {order.paymentDate ? (
+              <span>Paid {formatDate(order.paymentDate)}</span>
+            ) : (
+              <span className="unpaid">Not paid</span>
+            )}
+          </div>
           <small>{order.id}</small>
           <ul>
             {order.items.map((item) => (

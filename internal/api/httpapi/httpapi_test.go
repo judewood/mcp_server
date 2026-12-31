@@ -124,11 +124,18 @@ func TestCustomerAccess(t *testing.T) {
 		{"CSM lists", "/api/customers", "swiftfalcon", 200, "Acorn Skincare"},
 		{"CSM gets own", "/api/customers/" + acorn, "swiftfalcon", 200, "hello@acorn-skincare.example"},
 		{"includes orders", "/api/customers/" + acorn, "swiftfalcon", 200, `"total":`},
-		{"CSM refused other", "/api/customers/" + cobalt, "swiftfalcon", 403, "not an account manager"},
+		{"CSM refused other", "/api/customers/" + cobalt, "swiftfalcon", 403, "can't view it"},
 		{"supervisor gets any", "/api/customers/" + cobalt, "luckyheron", 200, "Cobalt Coffee"},
 		{"CSM and supervisor gets any", "/api/customers/" + cobalt, "quietotter", 200, "Cobalt Coffee"},
 		{"Developer refused", "/api/customers", "mossyfox", 403, "requires the CSM"},
 		{"DevOps refused", "/api/customers/" + acorn, "rustyrobin", 403, "requires the CSM"},
+		{"Customer lists own", "/api/customers", "acornbuyer", 200, `{"customers":[{"id":"` + acorn + `","name":"Acorn Skincare"}]}`},
+		{"Customer gets own orders", "/api/customers/" + acorn, "acornbuyer", 200, `"orderDate":`},
+		{"Customer refused other", "/api/customers/" + cobalt, "acornbuyer", 403, "can't view it"},
+		{"Customer lists products", "/api/products", "acornbuyer", 200, `"inStock":`},
+		{"CSM lists products", "/api/products", "swiftfalcon", 200, `"stock":`},
+		{"Developer refused products", "/api/products", "mossyfox", 403, "requires the CSM"},
+		{"unknown user refused products", "/api/products", "nobody", 403, "user not found"},
 		{"unknown user", "/api/customers", "nobody", 403, "user not found"},
 		{"encoded unknown user", "/api/customers", "J%C3%BCrgen", 403, "user not found"},
 		{"no username", "/api/customers", "", 401, "required"},
@@ -144,6 +151,40 @@ func TestCustomerAccess(t *testing.T) {
 				t.Errorf("refusal includes customer details: %s", body)
 			}
 		})
+	}
+}
+
+// Until logins are verified, a staff username is enough to log in as them.
+func TestCustomersDoNotSeeStaffUsernames(t *testing.T) {
+	api := newAPI(t, &fakeClaude{})
+	if _, body := send(api, "GET", "/api/customers/"+acorn, "swiftfalcon", ""); !strings.Contains(body, `"accountManagers":["swiftfalcon"]`) {
+		t.Errorf("staff should see account managers: %s", body)
+	}
+	if _, body := send(api, "GET", "/api/customers/"+acorn, "acornbuyer", ""); strings.Contains(body, "swiftfalcon") {
+		t.Errorf("a customer can see a staff username: %s", body)
+	}
+}
+
+func TestCustomersDoNotSeeStockLevels(t *testing.T) {
+	products := func(username string) []mcpclient.Product {
+		var body struct{ Products []mcpclient.Product }
+		_, response := send(newAPI(t, &fakeClaude{}), "GET", "/api/products", username, "")
+		if err := json.Unmarshal([]byte(response), &body); err != nil || len(body.Products) == 0 {
+			t.Fatalf("%s: %v %s", username, err, response)
+		}
+		return body.Products
+	}
+	staff, customer := products("swiftfalcon"), products("acornbuyer")
+	for i, p := range staff {
+		if p.Stock == nil {
+			t.Fatalf("%s: staff should see the stock level", p.Name)
+		}
+		if customer[i].Stock != nil {
+			t.Errorf("%s: a customer can see the stock level", p.Name)
+		}
+		if want := *p.Stock > 0; p.InStock != want || customer[i].InStock != want {
+			t.Errorf("%s: inStock is wrong for stock %d", p.Name, *p.Stock)
+		}
 	}
 }
 
@@ -179,7 +220,7 @@ func TestChatCannotChangeIdentity(t *testing.T) {
 	if strings.Contains(claude.requests[1], "team@cobalt-coffee.example") {
 		t.Error("Claude read a customer that the user can't view")
 	}
-	if !strings.Contains(claude.requests[1], "not an account manager") {
+	if !strings.Contains(claude.requests[1], "can't view it") {
 		t.Error("the tool call was not refused")
 	}
 
@@ -192,8 +233,8 @@ func TestChatCannotChangeIdentity(t *testing.T) {
 	if err := json.Unmarshal([]byte(claude.requests[0]), &request); err != nil {
 		t.Fatal(err)
 	}
-	if len(request.Tools) != 3 {
-		t.Errorf("got %d tools, want 3", len(request.Tools))
+	if len(request.Tools) != 4 {
+		t.Errorf("got %d tools, want 4", len(request.Tools))
 	}
 	for _, tool := range request.Tools {
 		if s := string(tool.Schema); strings.Contains(s, "username") {

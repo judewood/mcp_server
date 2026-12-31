@@ -7,25 +7,38 @@ import (
 
 const (
 	reasonUserNotFound  = "user not found"
-	reasonClaimRequired = "viewing customers requires the CSM or CSM Supervisor claim"
+	reasonClaimRequired = "this requires the CSM, CSM Supervisor or Customer claim"
 )
 
-// customerViewer looks up the user and checks that they hold a claim that
-// allows viewing customers. When authorised is false, reason says why.
-func customerViewer(username string) (user users.User, found, authorised bool, reason string) {
+// viewer looks up the user and checks that they hold a claim that allows viewing
+// customers and products. When authorised is false, reason says why.
+func viewer(username string) (user users.User, found, authorised bool, reason string) {
 	user, found = users.Find(username)
 	if !found {
 		return user, false, false, reasonUserNotFound
 	}
-	if !user.HasClaim(users.ClaimCSM) && !user.HasClaim(users.ClaimCSMSupervisor) {
+	if !isStaffViewer(user) && !user.HasClaim(users.ClaimCustomer) {
 		return user, true, false, reasonClaimRequired
 	}
 	return user, true, true, ""
 }
 
-// canViewCustomer reports whether a user returned by customerViewer may view
-// this customer: supervisors can view every customer, others only those they
-// are an account manager for.
+// isStaffViewer reports whether the user is staff who can view customers.
+func isStaffViewer(user users.User) bool {
+	return user.HasClaim(users.ClaimCSM) || user.HasClaim(users.ClaimCSMSupervisor)
+}
+
+// canViewCustomer reports whether the user may view this customer:
+//   - a CSM Supervisor can view every customer
+//   - a CSM can view those they are an account manager for
+//   - a Customer can view only the one they belong to
 func canViewCustomer(user users.User, c customers.Customer) bool {
-	return user.HasClaim(users.ClaimCSMSupervisor) || c.HasAccountManager(user.Username)
+	switch {
+	case user.HasClaim(users.ClaimCSMSupervisor):
+		return true
+	case user.HasClaim(users.ClaimCSM) && c.HasAccountManager(user.Username):
+		return true
+	default:
+		return user.HasClaim(users.ClaimCustomer) && user.CustomerID == c.ID
+	}
 }

@@ -21,23 +21,29 @@ type Product struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Price int    `json:"price"` // pence
+	Stock int    `json:"stock"` // 0 to 100
 	Image string `json:"image"` // an emoji
 }
 
 // catalog is placeholder data until products are moved to a database.
 var catalog = []Product{
-	{ID: ShampooID, Name: "Shampoo", Price: 850, Image: "🧴"},
-	{ID: SoapID, Name: "Soap Bar", Price: 399, Image: "🧼"},
-	{ID: LipstickID, Name: "Lipstick", Price: 1499, Image: "💄"},
-	{ID: ToothbrushID, Name: "Toothbrush", Price: 475, Image: "🪥"},
-	{ID: CandleID, Name: "Scented Candle", Price: 1800, Image: "🕯️"},
-	{ID: CoffeeID, Name: "Coffee Beans", Price: 1250, Image: "☕"},
-	{ID: TeaID, Name: "Tea Selection", Price: 925, Image: "🍵"},
-	{ID: ChocolateID, Name: "Chocolate Box", Price: 1399, Image: "🍫"},
-	{ID: CookiesID, Name: "Cookies", Price: 599, Image: "🍪"},
-	{ID: DogTreatsID, Name: "Dog Treats", Price: 725, Image: "🦴"},
-	{ID: SocksID, Name: "Sports Socks", Price: 1000, Image: "🧦"},
-	{ID: GiftBoxID, Name: "Gift Box", Price: 3500, Image: "🎁"},
+	{ID: ShampooID, Name: "Shampoo", Price: 850, Stock: 64, Image: "🧴"},
+	{ID: SoapID, Name: "Soap Bar", Price: 399, Stock: 100, Image: "🧼"},
+	{ID: LipstickID, Name: "Lipstick", Price: 1499, Stock: 23, Image: "💄"},
+	{ID: ToothbrushID, Name: "Toothbrush", Price: 475, Stock: 81, Image: "🪥"},
+	{ID: CandleID, Name: "Scented Candle", Price: 1800, Stock: 0, Image: "🕯️"},
+	{ID: CoffeeID, Name: "Coffee Beans", Price: 1250, Stock: 47, Image: "☕"},
+	{ID: TeaID, Name: "Tea Selection", Price: 925, Stock: 92, Image: "🍵"},
+	{ID: ChocolateID, Name: "Chocolate Box", Price: 1399, Stock: 8, Image: "🍫"},
+	{ID: CookiesID, Name: "Cookies", Price: 599, Stock: 35, Image: "🍪"},
+	{ID: DogTreatsID, Name: "Dog Treats", Price: 725, Stock: 58, Image: "🦴"},
+	{ID: SocksID, Name: "Sports Socks", Price: 1000, Stock: 3, Image: "🧦"},
+	{ID: GiftBoxID, Name: "Gift Box", Price: 3500, Stock: 16, Image: "🎁"},
+}
+
+// All returns every product.
+func All() []Product {
+	return slices.Clone(catalog)
 }
 
 // FindByID looks up a product by GUID.

@@ -1,6 +1,6 @@
 # mcp_server
 
-Lets staff look up the customers they are allowed to see. There are three apps:
+Lets staff look up the customers they are allowed to see, and customers look up their own orders and the products. There are three apps:
 
 | App | Folder | What it does |
 |---|---|---|
@@ -19,16 +19,19 @@ The API starts the MCP server itself: `web UI -> API -> MCP server`.
 | `verify_user` | `username`, `claims` | Whether the user exists and holds **all** of the claims |
 | `list_customers` | `username` | `id` and `name` of each customer the user can view |
 | `get_customer` | `username`, `customerId` (GUID) | The customer's details and orders |
+| `list_products` | `username` | Every product with its price and whether it is in stock |
 
-Claims: `CSM`, `CSM Supervisor`, `Developer`, `DevOps`. Usernames and claims are case sensitive.
+Claims: `CSM`, `CSM Supervisor`, `Developer`, `DevOps`, `Customer`. Usernames and claims are case sensitive.
 
-The customer tools look up the user's claims themselves (in `internal/mcp-server/users`), then apply these rules:
+The customer and product tools look up the user's claims themselves (in `internal/mcp-server/users`), then apply these rules:
 
 - `CSM Supervisor` can view every customer
 - `CSM` can view only customers they are an account manager for
-- no other claim allows viewing customers
+- `Customer` can view only the customer they belong to, without its account managers
+- all three can view products, but `Customer` sees only whether each is in stock, not how many
+- no other claim allows viewing customers or products
 
-Prices and totals are in pence (`850` is £8.50), and each order's total is worked out from current product prices.
+Prices and totals are in pence (`850` is £8.50), and each order's total is worked out from current product prices. An order's `paymentDate` is `null` until the customer pays.
 
 If a check fails, `authorised` is `false`, `reason` says why (customer tools only) and no customer details are returned.
 
@@ -68,7 +71,7 @@ In another, start the UI (needs Node 22.12 or later):
 make ui
 ```
 
-Open http://localhost:5180 and enter a username, for example `swiftfalcon` (CSM) or `luckyheron` (CSM Supervisor).
+Open http://localhost:5180 and enter a username, for example `swiftfalcon` (CSM) or `luckyheron` (CSM Supervisor) or `acornbuyer` (Customer).
 
 The AI acts only as the signed-in user: the API fills in the username on every tool call, and the AI can't change it.
 
@@ -178,6 +181,8 @@ printf '%s\n' \
     "orders": [
       {
         "id": "2abdb0dc-d2b6-466f-b5fe-4ae479684fa9",
+        "orderDate": "2026-11-29",
+        "paymentDate": "2026-12-17",
         "items": [
           {
             "productId": "a138a8a3-8200-43a2-b160-4d91aeebf14a",
@@ -191,6 +196,8 @@ printf '%s\n' \
       },
       {
         "id": "01eaa039-aa21-46ff-a199-d305698758aa",
+        "orderDate": "2026-07-15",
+        "paymentDate": "2026-08-13",
         "items": [
           {
             "productId": "118d4f99-12f6-42e4-8341-bb6db3508ec7",

@@ -1,8 +1,22 @@
 export type User = { username: string }
 export type CustomerSummary = { id: string; name: string }
 export type OrderItem = { productId: string; name: string; image: string; price: number; quantity: number }
-export type Order = { id: string; items: OrderItem[]; total: number }
-export type Customer = CustomerSummary & { contactEmail: string; accountManagers: string[]; orders: Order[] }
+export type Order = {
+  id: string
+  orderDate: string
+  paymentDate: string | null // null if not paid yet
+  items: OrderItem[]
+  total: number
+}
+export type Customer = CustomerSummary & { contactEmail: string; accountManagers?: string[]; orders: Order[] }
+export type Product = {
+  id: string
+  name: string
+  price: number
+  image: string
+  inStock: boolean
+  stock?: number // staff only
+}
 export type Message = { role: 'user' | 'assistant'; text: string }
 
 async function request<T>(user: User, path: string, init: RequestInit = {}): Promise<T> {
@@ -36,9 +50,19 @@ export async function getCustomer(user: User, id: string) {
   return (await request<{ customer: Customer }>(user, `/customers/${encodeURIComponent(id)}`)).customer
 }
 
+export async function listProducts(user: User) {
+  return (await request<{ products: Product[] }>(user, '/products')).products
+}
+
 export async function chat(user: User, messages: Message[]) {
   const init = { method: 'POST', body: JSON.stringify({ messages }) }
   return (await request<{ reply: string }>(user, '/chat', init)).reply
+}
+
+const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
+
+export function pounds(pence: number) {
+  return currency.format(pence / 100)
 }
 
 export function errorText(error: unknown) {
