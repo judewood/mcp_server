@@ -2,7 +2,7 @@ package handlers
 
 import (
 	"context"
-	"mcp-server-one/internal/users"
+	"mcp-server-one/internal/mcp-server/users"
 
 	"github.com/mark3labs/mcp-go/mcp"
 )
