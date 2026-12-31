@@ -3,9 +3,9 @@ import { createOrder, errorText, listProducts, pounds, type Product, type User }
 
 const MAX_QUANTITY = 100
 
-type Props = { user: User; version: number; onOrder: () => void }
+type Props = { user: User; refreshCount: number; onOrder: () => void }
 
-export function Products({ user, version, onOrder }: Props) {
+export function Products({ user, refreshCount, onOrder }: Props) {
   const [products, setProducts] = useState<Product[] | null>(null)
   const [canOrder, setCanOrder] = useState(false)
   const [quantities, setQuantities] = useState<Record<string, number>>({})
@@ -26,7 +26,7 @@ export function Products({ user, version, onOrder }: Props) {
     return () => {
       current = false
     }
-  }, [user, version])
+  }, [user, refreshCount])
 
   const items = (products ?? [])
     .filter((p) => p.inStock && quantities[p.id] > 0)

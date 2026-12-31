@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { errorText, getCustomer, pounds, type Customer, type CustomerSummary, type User } from './api'
 
-type Props = { user: User; customers: CustomerSummary[]; version: number }
+type Props = { user: User; customers: CustomerSummary[]; refreshCount: number }
 
-export function Customers({ user, customers, version }: Props) {
+export function Customers({ user, customers, refreshCount }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(
     customers.length === 1 ? customers[0].id : null,
   )
@@ -22,7 +22,7 @@ export function Customers({ user, customers, version }: Props) {
             >
               {c.name}
             </button>
-            {c.id === selectedId && <Details user={user} id={c.id} version={version} />}
+            {c.id === selectedId && <Details user={user} id={c.id} refreshCount={refreshCount} />}
           </li>
         ))}
       </ul>
@@ -34,7 +34,7 @@ function formatDate(date: string) {
   return new Date(date).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })
 }
 
-function Details({ user, id, version }: { user: User; id: string; version: number }) {
+function Details({ user, id, refreshCount }: { user: User; id: string; refreshCount: number }) {
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [error, setError] = useState('')
 
@@ -47,7 +47,7 @@ function Details({ user, id, version }: { user: User; id: string; version: numbe
     return () => {
       current = false
     }
-  }, [user, id, version])
+  }, [user, id, refreshCount])
 
   if (error) {
     return (
