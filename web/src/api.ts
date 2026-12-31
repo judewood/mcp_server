@@ -1,6 +1,8 @@
 export type User = { username: string }
 export type CustomerSummary = { id: string; name: string }
-export type Customer = CustomerSummary & { contactEmail: string; accountManagers: string[] }
+export type OrderItem = { productId: string; name: string; image: string; price: number; quantity: number }
+export type Order = { id: string; items: OrderItem[]; total: number }
+export type Customer = CustomerSummary & { contactEmail: string; accountManagers: string[]; orders: Order[] }
 export type Message = { role: 'user' | 'assistant'; text: string }
 
 async function request<T>(user: User, path: string, init: RequestInit = {}): Promise<T> {
@@ -10,6 +12,8 @@ async function request<T>(user: User, path: string, init: RequestInit = {}): Pro
       ...init,
       headers: {
         'Content-Type': 'application/json',
+        // Links this request to its logs in the API and the MCP server.
+        'X-Request-ID': crypto.randomUUID(),
         // Not a real login: the API takes this on trust for now.
         'X-Username': encodeURIComponent(user.username),
       },

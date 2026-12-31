@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"io"
+	"maps"
 	"os/exec"
+
+	"mcp-server-one/internal/logging"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/mcp"
@@ -30,6 +33,21 @@ type Customer struct {
 	Name            string   `json:"name"`
 	ContactEmail    string   `json:"contactEmail"`
 	AccountManagers []string `json:"accountManagers"`
+	Orders          []Order  `json:"orders"`
+}
+
+type Order struct {
+	ID    string      `json:"id"`
+	Items []OrderItem `json:"items"`
+	Total int         `json:"total"` // pence
+}
+
+type OrderItem struct {
+	ProductID string `json:"productId"`
+	Name      string `json:"name"`
+	Image     string `json:"image"`
+	Price     int    `json:"price"` // pence
+	Quantity  int    `json:"quantity"`
 }
 
 // DeniedError means the MCP server refused the request for this user.
@@ -42,17 +60,33 @@ type Client struct {
 }
 
 // Connect starts the MCP server binary at path and connects to it over stdio.
-func Connect(ctx context.Context, path string) (*Client, error) {
+// The server logs to stderr.
+func Connect(ctx context.Context, path string, stderr io.Writer) (*Client, error) {
 	cmd := exec.Command(path)
 	cmd.Env = []string{} // the server needs no environment, so don't pass on our API key
-	cmd.Stderr = os.Stderr
+	cmd.Stderr = stderr
 
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "customer-api", Version: "0.1.0"}, nil)
+	client.AddSendingMiddleware(sendRequestID)
 	session, err := client.Connect(ctx, &mcpsdk.CommandTransport{Command: cmd}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("start MCP server %s: %w", path, err)
 	}
 	return &Client{session: session}, nil
+}
+
+// sendRequestID passes the request ID on to the MCP server with every tool call,
+// whether the API or the AI makes it.
+func sendRequestID(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		if params, ok := req.GetParams().(*mcpsdk.CallToolParams); ok {
+			meta := map[string]any{}
+			maps.Copy(meta, params.GetMeta())
+			meta[logging.RequestIDMeta] = logging.RequestID(ctx)
+			params.SetMeta(meta)
+		}
+		return next(ctx, method, req)
+	}
 }
 
 func (c *Client) Close() error { return c.session.Close() }
@@ -97,6 +131,7 @@ func (c *Client) GetCustomer(ctx context.Context, id Identity, customerID string
 }
 
 func (c *Client) call(ctx context.Context, tool string, args map[string]any, out any) error {
+	logToolCall(ctx, "api", tool, args)
 	result, err := c.session.CallTool(ctx, &mcpsdk.CallToolParams{Name: tool, Arguments: args})
 	if err != nil {
 		return fmt.Errorf("%s: %w", tool, err)
@@ -151,11 +186,18 @@ func (t *userTool) Execute(ctx context.Context, input json.RawMessage) ([]anthro
 			return nil, fmt.Errorf("invalid tool input: %w", err)
 		}
 	}
-	b, err := json.Marshal(withIdentity(args, t.id))
+	args = withIdentity(args, t.id)
+	b, err := json.Marshal(args)
 	if err != nil {
 		return nil, err
 	}
+	logToolCall(ctx, "ai", t.Name(), args)
 	return t.BetaTool.Execute(ctx, b)
+}
+
+// logToolCall logs a tool call and whether the API or the AI made it.
+func logToolCall(ctx context.Context, caller, tool string, args map[string]any) {
+	logging.From(ctx).Info("tool call", "caller", caller, "tool", tool, "args", args)
 }
 
 // withIdentity sets the username input, replacing any already in args.
