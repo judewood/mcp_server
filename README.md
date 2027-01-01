@@ -16,7 +16,7 @@ The API starts the MCP server itself: `web UI -> API -> MCP server`.
 
 | Tool | Inputs | Returns |
 |---|---|---|
-| `verify_user` | `username`, `claims` | Whether the user exists and holds **all** of the claims |
+| `verify_user` | `username`, `claims` | Whether the user is authorised: they exist and hold **all** of the claims |
 | `list_customers` | `username` | `id` and `name` of each customer the user can view |
 | `get_customer` | `username`, `customerId` (GUID) | The customer's details and orders |
 | `list_products` | `username` | Every product with its price and whether it is in stock |
@@ -37,7 +37,7 @@ Prices and totals are in pence (`850` is £8.50), and each order's total is work
 
 New orders are dated today, unpaid, and take the products from stock. They are kept in memory, so they are lost when the API restarts, and Claude Desktop, which runs its own copy of the server, does not see them.
 
-If a check fails, `authorised` is `false`, `reason` says why (customer tools only) and no customer details are returned.
+If access is refused, every tool returns only `authorised: false` and "user does not have access", whatever the cause. The MCP server logs the real reason as `access denied`.
 
 ## Code layout
 
@@ -121,7 +121,6 @@ printf '%s\n' \
 
 ```json
 {
-  "userFound": true,
   "authorised": true
 }
 ```
@@ -136,7 +135,6 @@ printf '%s\n' \
 
 ```json
 {
-  "userFound": true,
   "authorised": true,
   "customers": [
     {
@@ -173,7 +171,6 @@ printf '%s\n' \
 
 ```json
 {
-  "userFound": true,
   "authorised": true,
   "customer": {
     "id": "33ceac7d-e100-45a1-a948-096b2d09ad82",

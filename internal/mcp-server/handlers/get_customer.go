@@ -37,7 +37,6 @@ type OrderItem struct {
 }
 
 type GetCustomerResult struct {
-	UserFound  bool             `json:"userFound"`
 	Authorised bool             `json:"authorised"`
 	Reason     string           `json:"reason,omitempty"`
 	Customer   *CustomerDetails `json:"customer,omitempty"`
@@ -54,19 +53,17 @@ func GetCustomer(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	user, found, authorised, reason := viewer(username)
+	user, authorised, reason := viewer(username)
 	if !authorised {
-		return mcp.NewToolResultJSON(GetCustomerResult{UserFound: found, Reason: reason})
+		return mcp.NewToolResultJSON(GetCustomerResult{Reason: deny(ctx, request.Params.Name, username, reason)})
 	}
 
 	customer, ok := customers.FindByID(customerID)
-	if !ok || !canViewCustomer(user, customer) {
-		// Same response for both cases, so callers can't discover which
-		// customers exist.
-		return mcp.NewToolResultJSON(GetCustomerResult{
-			UserFound: true,
-			Reason:    "customer not found, or user can't view it",
-		})
+	if !ok {
+		return mcp.NewToolResultJSON(GetCustomerResult{Reason: deny(ctx, request.Params.Name, username, reasonCustomerNotFound)})
+	}
+	if !canViewCustomer(user, customer) {
+		return mcp.NewToolResultJSON(GetCustomerResult{Reason: deny(ctx, request.Params.Name, username, reasonNotTheirCustomer)})
 	}
 
 	details, err := customerDetails(customer)
@@ -77,7 +74,6 @@ func GetCustomer(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 		details.AccountManagers = nil // staff usernames are not for customers
 	}
 	return mcp.NewToolResultJSON(GetCustomerResult{
-		UserFound:  true,
 		Authorised: true,
 		Customer:   details,
 	})

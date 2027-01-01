@@ -8,10 +8,12 @@ import (
 )
 
 type VerifyUserResult struct {
-	UserFound  bool `json:"userFound"`
-	Authorised bool `json:"authorised"`
+	Authorised bool   `json:"authorised"`
+	Reason     string `json:"reason,omitempty"`
 }
 
+// VerifyUser reports whether the user exists and holds all of the claims. It
+// doesn't say which check failed, so callers can't discover usernames.
 func VerifyUser(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	username, err := request.RequireString("username")
 	if err != nil {
@@ -23,5 +25,11 @@ func VerifyUser(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallTool
 	}
 
 	found, authorised := users.Authorise(username, claims)
-	return mcp.NewToolResultJSON(VerifyUserResult{UserFound: found, Authorised: authorised})
+	if !found {
+		return mcp.NewToolResultJSON(VerifyUserResult{Reason: deny(ctx, request.Params.Name, username, reasonUserNotFound)})
+	}
+	if !authorised {
+		return mcp.NewToolResultJSON(VerifyUserResult{Reason: deny(ctx, request.Params.Name, username, reasonClaimsNotHeld)})
+	}
+	return mcp.NewToolResultJSON(VerifyUserResult{Authorised: true})
 }
