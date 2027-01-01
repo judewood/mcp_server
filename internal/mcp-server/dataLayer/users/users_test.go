@@ -5,7 +5,22 @@ import (
 
 	"mcp-server-one/internal/mcp-server/dataLayer/customers"
 	"mcp-server-one/internal/mcp-server/dataLayer/users"
+
+	"github.com/google/uuid"
 )
+
+func TestUsersAreUnique(t *testing.T) {
+	seen := map[string]bool{}
+	for _, u := range users.Directory {
+		if uuid.Validate(u.ID) != nil {
+			t.Errorf("%s: ID %q is not a GUID", u.Username, u.ID)
+		}
+		if seen[u.ID] || seen[u.Username] {
+			t.Errorf("%s: ID or username is used twice", u.Username)
+		}
+		seen[u.ID], seen[u.Username] = true, true
+	}
+}
 
 func TestCustomerUsersBelongToOneCustomer(t *testing.T) {
 	for _, u := range users.Directory {

@@ -141,14 +141,17 @@ func (h *handler) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Only the last message is new: the UI resends the conversation each time.
-	logging.From(r.Context()).Info("chat input", "username", id.Username, "text", body.Messages[len(body.Messages)-1].Text)
-
 	ctx, cancel := context.WithTimeout(r.Context(), chatTimeout)
 	defer cancel()
 
 	// Check access first, so that unauthorised users can't run up AI costs.
-	if _, err := h.mcp.ListCustomers(ctx, id); err != nil {
+	userID, err := h.mcp.CheckAccess(ctx, id)
+	if err == nil {
+		ctx = logging.WithUserID(ctx, userID)
+	}
+	// Only the last message is new: the UI resends the conversation each time.
+	logging.From(ctx).Info("chat input", "text", body.Messages[len(body.Messages)-1].Text)
+	if err != nil {
 		writeMCPError(ctx, w, err)
 		return
 	}
@@ -158,7 +161,7 @@ func (h *handler) chat(w http.ResponseWriter, r *http.Request) {
 		writeAssistantError(ctx, w, err)
 		return
 	}
-	logging.From(ctx).Info("chat reply", "username", id.Username, "promptVersion", assistant.SystemPromptVersion, "text", reply)
+	logging.From(ctx).Info("chat reply", "promptVersion", assistant.SystemPromptVersion, "text", reply)
 	writeJSON(ctx, w, http.StatusOK, map[string]any{"reply": reply})
 }
 

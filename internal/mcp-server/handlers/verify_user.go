@@ -26,10 +26,10 @@ func VerifyUser(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallTool
 
 	found, authorised := users.Authorise(username, claims)
 	if !found {
-		return mcp.NewToolResultJSON(VerifyUserResult{Reason: deny(ctx, request.Params.Name, username, reasonUserNotFound)})
+		return mcp.NewToolResultJSON(VerifyUserResult{Reason: deny(ctx, request.Params.Name, reasonUserNotFound)})
 	}
 	if !authorised {
-		return mcp.NewToolResultJSON(VerifyUserResult{Reason: deny(ctx, request.Params.Name, username, reasonClaimsNotHeld)})
+		return mcp.NewToolResultJSON(VerifyUserResult{Reason: deny(ctx, request.Params.Name, reasonClaimsNotHeld)})
 	}
 	return mcp.NewToolResultJSON(VerifyUserResult{Authorised: true})
 }
