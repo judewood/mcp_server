@@ -38,7 +38,7 @@ func ListProducts(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallTo
 		Products:   []ProductDetails{}, // encode as [] rather than null
 	}
 	if !authorised {
-		result.Reason = deny(ctx, request.Params.Name, username, reason)
+		result.Reason = deny(ctx, request.Params.Name, reason)
 	} else {
 		for _, p := range products.All() {
 			details := ProductDetails{ID: p.ID, Name: p.Name, Price: p.Price, Image: p.Image, InStock: p.Stock > 0}

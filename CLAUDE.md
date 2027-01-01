@@ -40,7 +40,7 @@ The API starts the MCP server as a subprocess and is its client. The MCP server 
 - A new MCP tool needs a definition in `internal/mcp-server/tools`, a line in `Register`, and a handler in `internal/mcp-server/handlers`. If the UI uses it too, add a method to `mcpclient` and a route to `httpapi`.
 - Response types are written out separately in the MCP handlers, `mcpclient` and `web/src/api.ts`, so change all three together.
 - To change the AI's instructions, add a new version to `internal/api/assistant/prompts.go` and update `SystemPromptVersion`. Don't edit old versions: the version is logged with each reply.
-- Log with `logging.From(ctx)`, which adds the request ID that the UI creates and every app shares. The MCP server must never write to stdout, which carries the protocol.
+- Log with `logging.From(ctx)`, which adds the request ID that the UI creates and every app shares, and the user's ID once known. Never log a username. The MCP server must never write to stdout, which carries the protocol.
 - Prices and totals are whole pence; only the UI and the AI's replies show pounds. Order totals are calculated, never stored.
 - When access is refused, tools return a normal result with `authorised: false`, not an MCP error. Use `deny` in `customer_access.go`: it logs the real reason and gives the caller only "user does not have access", so that they can't find out which users or customers exist.
 - `.env` holds the API key and is ignored by git. The MCP server is started with an empty environment so that it never receives the key.

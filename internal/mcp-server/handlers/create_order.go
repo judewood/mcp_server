@@ -33,10 +33,10 @@ func CreateOrder(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 
 	user, found := users.Find(username)
 	if !found {
-		return mcp.NewToolResultJSON(CreateOrderResult{Reason: deny(ctx, request.Params.Name, username, reasonUserNotFound)})
+		return mcp.NewToolResultJSON(CreateOrderResult{Reason: deny(ctx, request.Params.Name, reasonUserNotFound)})
 	}
 	if !canOrder(user) {
-		return mcp.NewToolResultJSON(CreateOrderResult{Reason: deny(ctx, request.Params.Name, username, reasonNotCustomer)})
+		return mcp.NewToolResultJSON(CreateOrderResult{Reason: deny(ctx, request.Params.Name, reasonNotCustomer)})
 	}
 
 	items := make([]orders.Item, 0, len(args.Items))

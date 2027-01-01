@@ -24,8 +24,8 @@ const (
 
 // deny logs why access was refused and returns the message for the caller, which
 // doesn't say why.
-func deny(ctx context.Context, tool, username, reason string) string {
-	logging.From(ctx).Warn("access denied", "tool", tool, "username", username, "reason", reason)
+func deny(ctx context.Context, tool, reason string) string {
+	logging.From(ctx).Warn("access denied", "tool", tool, "reason", reason)
 	return noAccess
 }
 

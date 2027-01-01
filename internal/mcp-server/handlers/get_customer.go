@@ -55,15 +55,15 @@ func GetCustomer(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 
 	user, authorised, reason := viewer(username)
 	if !authorised {
-		return mcp.NewToolResultJSON(GetCustomerResult{Reason: deny(ctx, request.Params.Name, username, reason)})
+		return mcp.NewToolResultJSON(GetCustomerResult{Reason: deny(ctx, request.Params.Name, reason)})
 	}
 
 	customer, ok := customers.FindByID(customerID)
 	if !ok {
-		return mcp.NewToolResultJSON(GetCustomerResult{Reason: deny(ctx, request.Params.Name, username, reasonCustomerNotFound)})
+		return mcp.NewToolResultJSON(GetCustomerResult{Reason: deny(ctx, request.Params.Name, reasonCustomerNotFound)})
 	}
 	if !canViewCustomer(user, customer) {
-		return mcp.NewToolResultJSON(GetCustomerResult{Reason: deny(ctx, request.Params.Name, username, reasonNotTheirCustomer)})
+		return mcp.NewToolResultJSON(GetCustomerResult{Reason: deny(ctx, request.Params.Name, reasonNotTheirCustomer)})
 	}
 
 	details, err := customerDetails(customer)

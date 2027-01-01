@@ -26,9 +26,10 @@ import (
 )
 
 const (
-	requestID = "0b9f6a52-7c1e-4f0e-9d3a-5e2b8c4d1f60"
-	acorn     = "33ceac7d-e100-45a1-a948-096b2d09ad82" // managed by swiftfalcon
-	cobalt    = "14b7afb5-2803-4342-bb7c-27ca6059c467" // managed by cosmicmole
+	requestID     = "0b9f6a52-7c1e-4f0e-9d3a-5e2b8c4d1f60"
+	swiftfalconID = "b196d957-a4f0-48d4-85fc-c0463d9f4e8f"
+	acorn         = "33ceac7d-e100-45a1-a948-096b2d09ad82" // managed by swiftfalcon
+	cobalt        = "14b7afb5-2803-4342-bb7c-27ca6059c467" // managed by cosmicmole
 )
 
 // noAccess is the whole response to any refused request.
@@ -85,6 +86,8 @@ func (f *fakeClaude) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b, _ := io.ReadAll(r.Body)
 	f.requests = append(f.requests, string(b))
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("anthropic-ratelimit-input-tokens-remaining", strconv.Itoa(1000-len(f.requests)))
+	w.Header().Set("anthropic-ratelimit-output-tokens-remaining", strconv.Itoa(500-len(f.requests)))
 	if f.status != 0 {
 		w.WriteHeader(f.status)
 		io.WriteString(w, `{"type":"error","error":{"type":"error","message":"test"}}`)
@@ -380,13 +383,15 @@ func TestChatLogs(t *testing.T) {
 	send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon",
 		`{"messages":[{"role":"user","text":"old question"},{"role":"assistant","text":"old reply"},{"role":"user","text":"new\nquestion"}]}`)
 
-	listArgs := `"args":{"username":"swiftfalcon"}`
-	getArgs := `"args":{"customerId":"` + acorn + `","username":"swiftfalcon"}`
+	user := `"userId":"` + swiftfalconID + `"`
+	listArgs := `"args":{}`
+	getArgs := `"args":{"customerId":"` + acorn + `"}`
 	want := []string{
-		`{"level":"INFO","msg":"chat input","text":"new\nquestion","username":"swiftfalcon"}`,
 		`{` + listArgs + `,"caller":"api","level":"INFO","msg":"tool call","tool":"list_customers"}`,
-		`{` + getArgs + `,"caller":"ai","level":"INFO","msg":"tool call","tool":"get_customer"}`,
-		`{"level":"INFO","msg":"chat reply","promptVersion":` + strconv.Itoa(assistant.SystemPromptVersion) + `,"text":"the reply","username":"swiftfalcon"}`,
+		`{"level":"INFO","msg":"chat input","text":"new\nquestion",` + user + `}`,
+		`{` + getArgs + `,"caller":"ai","level":"INFO","msg":"tool call","tool":"get_customer",` + user + `}`,
+		`{"calls":2,"inputTokens":2,"level":"INFO","models":["claude-opus-5-6"],"msg":"ai tokens used","outputTokens":2,"rateLimitInputTokensRemaining":998,"rateLimitOutputTokensRemaining":498,"totalTokens":4,` + user + `}`,
+		`{"level":"INFO","msg":"chat reply","promptVersion":` + strconv.Itoa(assistant.SystemPromptVersion) + `,"text":"the reply",` + user + `}`,
 	}
 	if got := checkLogs(t, logs.String(), requestID); !slices.Equal(got, want) {
 		t.Errorf("API logs:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -397,8 +402,8 @@ func TestChatLogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	want = []string{
-		`{"app":"mcp-server",` + listArgs + `,"level":"INFO","msg":"tool call received","tool":"list_customers"}`,
-		`{"app":"mcp-server",` + getArgs + `,"level":"INFO","msg":"tool call received","tool":"get_customer"}`,
+		`{"app":"mcp-server",` + listArgs + `,"level":"INFO","msg":"tool call received","tool":"list_customers",` + user + `}`,
+		`{"app":"mcp-server",` + getArgs + `,"level":"INFO","msg":"tool call received","tool":"get_customer",` + user + `}`,
 	}
 	if got := checkLogs(t, string(after[len(before):]), requestID); !slices.Equal(got, want) {
 		t.Errorf("MCP server logs:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -408,12 +413,12 @@ func TestChatLogs(t *testing.T) {
 // Refused callers aren't told why, but the MCP server logs it.
 func TestRefusalReasonIsOnlyLogged(t *testing.T) {
 	api := newAPI(t, &fakeClaude{})
-	tests := []struct{ name, method, path, username, body, tool, reason string }{
-		{"unknown user", "GET", "/api/customers", "nobody", "", "list_customers", "user not found"},
-		{"no claim", "GET", "/api/products", "mossyfox", "", "list_products", "user does not hold the CSM, CSM Supervisor or Customer claim"},
-		{"unknown customer", "GET", "/api/customers/nope", "swiftfalcon", "", "get_customer", "customer not found"},
-		{"not their customer", "GET", "/api/customers/" + cobalt, "swiftfalcon", "", "get_customer", "user can't view this customer"},
-		{"staff order", "POST", "/api/orders", "swiftfalcon", order(cookies, "1"), "create_order", "user does not hold the Customer claim, which is needed to place orders"},
+	tests := []struct{ name, method, path, username, body, tool, userID, reason string }{
+		{"unknown user", "GET", "/api/customers", "nobody", "", "list_customers", "unknown", "user not found"},
+		{"no claim", "GET", "/api/products", "mossyfox", "", "list_products", "6ac1738d-053a-45ac-ad71-8a119ac7bbd6", "user does not hold the CSM, CSM Supervisor or Customer claim"},
+		{"unknown customer", "GET", "/api/customers/nope", "swiftfalcon", "", "get_customer", swiftfalconID, "customer not found"},
+		{"not their customer", "GET", "/api/customers/" + cobalt, "swiftfalcon", "", "get_customer", swiftfalconID, "user can't view this customer"},
+		{"staff order", "POST", "/api/orders", "swiftfalcon", order(cookies, "1"), "create_order", swiftfalconID, "user does not hold the Customer claim, which is needed to place orders"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -428,11 +433,24 @@ func TestRefusalReasonIsOnlyLogged(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := `{"app":"mcp-server","level":"WARN","msg":"access denied","reason":"` + tt.reason + `","tool":"` + tt.tool + `","username":"` + tt.username + `"}`
+			want := `{"app":"mcp-server","level":"WARN","msg":"access denied","reason":"` + tt.reason + `","tool":"` + tt.tool + `","userId":"` + tt.userID + `"}`
+			if strings.Contains(string(after[len(before):]), tt.username) {
+				t.Error("the username is logged")
+			}
 			if got := checkLogs(t, string(after[len(before):]), requestID); !slices.Contains(got, want) {
 				t.Errorf("got logs:\n%s\nwant:\n%s", strings.Join(got, "\n"), want)
 			}
 		})
+	}
+}
+
+// A refused user's question is still logged, but the API isn't told who they are.
+func TestRefusedChatLogs(t *testing.T) {
+	logs := captureLogs(t)
+	send(newAPI(t, &fakeClaude{}), "POST", "/api/chat", "mossyfox", question)
+	got := checkLogs(t, logs.String(), requestID)
+	if want := `{"level":"INFO","msg":"chat input","text":"Tell me about Cobalt Coffee"}`; !slices.Contains(got, want) || strings.Contains(logs.String(), "mossyfox") {
+		t.Errorf("got %v", got)
 	}
 }
 
@@ -461,13 +479,50 @@ func TestRequestIDIsReplacedIfInvalid(t *testing.T) {
 	}
 }
 
-func TestChatStopsAfterTooManySteps(t *testing.T) {
-	claude := &fakeClaude{responses: []string{
-		claudeMessage("tool_use", `{"type":"tool_use","id":"toolu_1","name":"list_customers","input":{}}`),
-	}}
-	status, body := send(newAPI(t, claude), "POST", "/api/chat", "swiftfalcon", question)
-	if status != 200 || !strings.Contains(body, "too many steps") || len(claude.requests) != 8 {
-		t.Errorf("got %d %s after %d requests", status, body, len(claude.requests))
+func TestChatLimits(t *testing.T) {
+	list := claudeMessage("tool_use", `{"type":"tool_use","id":"toolu_1","name":"list_customers","input":{}}`)
+	placeOrder := claudeMessage("tool_use", `{"type":"tool_use","id":"toolu_1","name":"create_order","input":`+order(cookies, "1")+`}`)
+	answer := claudeMessage("end_turn", `{"type":"text","text":"the answer"}`)
+	withTokens := func(message, input string) string {
+		return strings.Replace(message, `"input_tokens":1,`, `"input_tokens":`+input+`,`, 1)
+	}
+	tests := []struct {
+		name, username string
+		responses      []string
+		calls          int
+		want, limit    string
+	}{
+		{"calls", "swiftfalcon", []string{list}, 5, "contact the support team.", "calls"},
+		{"answer on the last call", "swiftfalcon", []string{list, list, list, list, answer}, 5, "the answer", ""},
+		{"total tokens", "swiftfalcon", []string{withTokens(list, "20000")}, 2, "contact the support team.", "total tokens"},
+		{"answer over the total", "swiftfalcon", []string{list, withTokens(answer, "50000")}, 2, "the answer", ""},
+		{"cut short", "swiftfalcon", []string{claudeMessage("max_tokens", `{"type":"text","text":"half an ans"}`)}, 1, "contact the support team.", "tokens per call"},
+		{"only thought", "swiftfalcon", []string{claudeMessage("max_tokens", "")}, 1, "contact the support team.", "tokens per call"},
+		{"after an order", "acornbuyer", []string{placeOrder, claudeMessage("max_tokens", "")}, 2, "check your orders before trying again.", "tokens per call"},
+		{"order not run", "acornbuyer", []string{withTokens(placeOrder, "50000")}, 1, "contact the support team.", "total tokens"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logs := captureLogs(t)
+			claude := &fakeClaude{responses: tt.responses}
+			status, body := send(newAPI(t, claude), "POST", "/api/chat", tt.username, question)
+			if status != 200 || !strings.Contains(body, tt.want+`"}`) || len(claude.requests) != tt.calls {
+				t.Errorf("got %d %s after %d calls", status, body, len(claude.requests))
+			}
+			if !strings.Contains(claude.requests[0], `"max_tokens":4000`) {
+				t.Error("max_tokens is not 4000")
+			}
+			want := `"msg":"ai limit reached"`
+			if tt.limit != "" {
+				want = `"limit":"` + tt.limit + `"`
+			}
+			if got := strings.Contains(logs.String(), want); got != (tt.limit != "") {
+				t.Errorf("wrong limit logged: %s", logs)
+			}
+			if tt.name == "cut short" && (!strings.Contains(logs.String(), `"incompleteText":"half an ans"`) || strings.Contains(body, "half an ans")) {
+				t.Errorf("the incomplete answer should only be logged: got %s, logs %s", body, logs)
+			}
+		})
 	}
 }
 

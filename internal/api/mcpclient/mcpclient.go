@@ -123,18 +123,31 @@ func (c *Client) Wait() error { return c.session.Wait() }
 
 // ListCustomers returns the customers the user can view.
 func (c *Client) ListCustomers(ctx context.Context, id Identity) ([]CustomerSummary, error) {
+	customers, _, err := c.listCustomers(ctx, id)
+	return customers, err
+}
+
+// CheckAccess returns the user's ID, for use in logs, if they can view customers.
+func (c *Client) CheckAccess(ctx context.Context, id Identity) (userID string, err error) {
+	_, userID, err = c.listCustomers(ctx, id)
+	return userID, err
+}
+
+func (c *Client) listCustomers(ctx context.Context, id Identity) (customers []CustomerSummary, userID string, err error) {
 	var out struct {
 		Authorised bool              `json:"authorised"`
 		Reason     string            `json:"reason"`
 		Customers  []CustomerSummary `json:"customers"`
 	}
-	if err := c.call(ctx, "list_customers", withIdentity(nil, id), &out); err != nil {
-		return nil, err
+	meta, err := c.call(ctx, "list_customers", withIdentity(nil, id), &out)
+	if err != nil {
+		return nil, "", err
 	}
 	if !out.Authorised {
-		return nil, &DeniedError{Reason: out.Reason}
+		return nil, "", &DeniedError{Reason: out.Reason}
 	}
-	return out.Customers, nil
+	userID, _ = meta[logging.UserIDMeta].(string)
+	return out.Customers, userID, nil
 }
 
 // ListProducts returns every product, if the user can view them, and whether they
@@ -145,7 +158,7 @@ func (c *Client) ListProducts(ctx context.Context, id Identity) (*ProductList, e
 		Reason     string `json:"reason"`
 		ProductList
 	}
-	if err := c.call(ctx, "list_products", withIdentity(nil, id), &out); err != nil {
+	if _, err := c.call(ctx, "list_products", withIdentity(nil, id), &out); err != nil {
 		return nil, err
 	}
 	if !out.Authorised {
@@ -162,7 +175,7 @@ func (c *Client) GetCustomer(ctx context.Context, id Identity, customerID string
 		Customer   *Customer `json:"customer"`
 	}
 	args := withIdentity(map[string]any{"customerId": customerID}, id)
-	if err := c.call(ctx, "get_customer", args, &out); err != nil {
+	if _, err := c.call(ctx, "get_customer", args, &out); err != nil {
 		return nil, err
 	}
 	if !out.Authorised {
@@ -182,7 +195,7 @@ func (c *Client) CreateOrder(ctx context.Context, id Identity, items []NewItem) 
 		Order      *Order `json:"order"`
 	}
 	args := withIdentity(map[string]any{"items": items}, id)
-	if err := c.call(ctx, "create_order", args, &out); err != nil {
+	if _, err := c.call(ctx, "create_order", args, &out); err != nil {
 		return nil, err
 	}
 	if !out.Authorised {
@@ -194,23 +207,24 @@ func (c *Client) CreateOrder(ctx context.Context, id Identity, items []NewItem) 
 	return out.Order, nil
 }
 
-func (c *Client) call(ctx context.Context, tool string, args map[string]any, out any) error {
+// call calls a tool, decodes its result into out and returns its metadata.
+func (c *Client) call(ctx context.Context, tool string, args map[string]any, out any) (mcpsdk.Meta, error) {
 	logToolCall(ctx, "api", tool, args)
 	result, err := c.session.CallTool(ctx, &mcpsdk.CallToolParams{Name: tool, Arguments: args})
 	if err != nil {
-		return fmt.Errorf("%s: %w", tool, err)
+		return nil, fmt.Errorf("%s: %w", tool, err)
 	}
 	if result.IsError {
-		return fmt.Errorf("%s: tool returned an error", tool)
+		return nil, fmt.Errorf("%s: tool returned an error", tool)
 	}
 	b, err := json.Marshal(result.StructuredContent)
 	if err != nil {
-		return fmt.Errorf("%s: %w", tool, err)
+		return nil, fmt.Errorf("%s: %w", tool, err)
 	}
 	if err := json.Unmarshal(b, out); err != nil {
-		return fmt.Errorf("%s: %w", tool, err)
+		return nil, fmt.Errorf("%s: %w", tool, err)
 	}
-	return nil
+	return result.Meta, nil
 }
 
 // ToolsFor returns the MCP server's tools for the AI to use on behalf of one
@@ -261,7 +275,7 @@ func (t *userTool) Execute(ctx context.Context, input json.RawMessage) ([]anthro
 
 // logToolCall logs a tool call and whether the API or the AI made it.
 func logToolCall(ctx context.Context, caller, tool string, args map[string]any) {
-	logging.From(ctx).Info("tool call", "caller", caller, "tool", tool, "args", args)
+	logging.From(ctx).Info("tool call", "caller", caller, "tool", tool, "args", logging.WithoutUsername(args))
 }
 
 // withIdentity sets the username input, replacing any already in args.

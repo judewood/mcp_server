@@ -79,6 +79,8 @@ Open http://localhost:5180 and enter a username, for example `swiftfalcon` (CSM)
 
 The AI acts only as the signed-in user: the API fills in the username on every tool call, and the AI can't change it.
 
+The AI is for general questions. Each one is limited to 5 calls to Claude, 4,000 output tokens per call and about 40,000 tokens in total; past that, the user is told to contact the support team. The limits are in `internal/api/assistant/assistant.go`.
+
 These can also be set in `.env`:
 
 | Setting | Default |
@@ -88,7 +90,9 @@ These can also be set in `.env`:
 
 ## Logs
 
-Both Go apps log JSON to the terminal running `make api`. The UI creates a request ID for each call, which the API passes on to the MCP server, so you can follow one request through both by its `requestId`. Logs include what users type and the AI's replies.
+Both Go apps log JSON to the terminal running `make api`. The UI creates a request ID for each call, which the API passes on to the MCP server, so you can follow one request through both by its `requestId`. Logs identify users by `userId`, not username (`unknown` if there is no such user). API lines written before the user is checked have no `userId`, but the MCP server's line with the same `requestId` does. Logs include what users type and the AI's replies.
+
+Each chat question also logs `ai tokens used`: the total input and output tokens for every call to Claude it took, and the models used. It includes how many input and output tokens are left in your Claude rate limit, which refills continually. If a question reaches a limit, `ai limit reached` says which, with any incomplete answer.
 
 ## Test
 

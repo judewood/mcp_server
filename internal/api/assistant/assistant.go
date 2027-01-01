@@ -4,18 +4,34 @@ package assistant
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	"mcp-server-one/internal/api/mcpclient"
+	"mcp-server-one/internal/logging"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
+const model = "claude-opus-5-6"
+
+// Limits for one question. They keep the AI to general questions about customers
+// and orders: the support team handles anything more complex.
 const (
-	model = "claude-opus-5-6"
-	// maxSteps limits the calls to Claude for one question, and so its cost.
-	maxSteps = 8
+	// maxTokens limits what Claude writes in one call, including its thinking.
+	maxTokens = 4_000
+	maxCalls  = 5
+	// maxTotalTokens limits input and output over all calls. It is checked between
+	// calls, so a question can go over by one call.
+	maxTotalTokens = 40_000
+)
+
+const (
+	tooComplex = "That question is too complex for me to answer here. Please contact the support team."
+	// checkOrders is added if an order may have been placed before the limit was
+	// reached, so that the user doesn't place it twice.
+	checkOrders = " An order may already have been placed, so check your orders before trying again."
 )
 
 const (
@@ -57,10 +73,11 @@ func (a *Assistant) Reply(ctx context.Context, id mcpclient.Identity, conversati
 		messages = append(messages, anthropic.NewBetaUserMessage(text))
 	}
 
+	var response *http.Response // from the latest call
 	runner := a.client.Beta.Messages.NewToolRunner(tools, anthropic.BetaToolRunnerParams{
 		BetaMessageNewParams: anthropic.BetaMessageNewParams{
 			Model:        model,
-			MaxTokens:    16000,
+			MaxTokens:    maxTokens,
 			System:       []anthropic.BetaTextBlockParam{{Text: systemPrompt(SystemPromptVersion)}},
 			Messages:     messages,
 			OutputConfig: anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortMedium},
@@ -68,35 +85,80 @@ func (a *Assistant) Reply(ctx context.Context, id mcpclient.Identity, conversati
 			Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
 			Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
 		},
-		MaxIterations: maxSteps,
+		MaxIterations: maxCalls,
 		DisableThread: true, // conversations are short, so send them whole each time
-	})
-	reply, err := runner.RunToCompletion(ctx)
-	if err != nil {
-		return "", err
+	}, option.WithResponseInto(&response))
+	var used usage
+	defer func() { used.log(ctx) }() // even if a later call fails
+	var reply *anthropic.BetaMessage
+	ordering := false
+	for {
+		message, err := runner.NextMessage(ctx)
+		if err != nil {
+			return "", err
+		}
+		if message == nil {
+			break
+		}
+		used.add(message)
+		used.addRateLimits(response)
+		reply = message
+		if limit := limitReached(message, used); limit != "" {
+			logging.From(ctx).Warn("ai limit reached", "limit", limit, "incompleteText", replyText(message))
+			if ordering {
+				return tooComplex + checkOrders, nil
+			}
+			return tooComplex, nil
+		}
+		// The next call to NextMessage runs the tools that this message asks for.
+		ordering = ordering || usesTool(message, "create_order")
 	}
 	if reply == nil {
 		return "", errors.New("no reply from Claude")
 	}
 
-	switch reply.StopReason {
-	case anthropic.BetaStopReasonRefusal:
+	if reply.StopReason == anthropic.BetaStopReasonRefusal {
 		return "Sorry, I can't help with that request.", nil
-	case anthropic.BetaStopReasonToolUse:
-		return "Sorry, that took too many steps. Try asking for something more specific.", nil
 	}
 
+	text := replyText(reply)
+	if text == "" {
+		return "", errors.New("Claude returned no text, stop reason " + string(reply.StopReason))
+	}
+	return text, nil
+}
+
+func replyText(m *anthropic.BetaMessage) string {
 	var text strings.Builder
-	for _, block := range reply.Content {
+	for _, block := range m.Content {
 		if b, ok := block.AsAny().(anthropic.BetaTextBlock); ok {
 			text.WriteString(b.Text)
 		}
 	}
-	if text.Len() == 0 {
-		return "", errors.New("Claude returned no text, stop reason " + string(reply.StopReason))
+	return text.String()
+}
+
+// limitReached returns the limit that stops Claude from finishing its answer, or
+// "". A finished answer is always used, even if it went over the total.
+func limitReached(m *anthropic.BetaMessage, used usage) string {
+	switch {
+	case m.StopReason == anthropic.BetaStopReasonMaxTokens:
+		return "tokens per call"
+	case m.StopReason != anthropic.BetaStopReasonToolUse:
+		return ""
+	case used.calls >= maxCalls:
+		return "calls"
+	case used.input+used.output >= maxTotalTokens:
+		return "total tokens"
 	}
-	if reply.StopReason == anthropic.BetaStopReasonMaxTokens {
-		text.WriteString("\n\n(This reply was cut short.)")
+	return ""
+}
+
+func usesTool(m *anthropic.BetaMessage, name string) bool {
+	for _, block := range m.Content {
+		if b, ok := block.AsAny().(anthropic.BetaToolUseBlock); ok && b.Name == name {
+			return true
+		}
 	}
-	return text.String(), nil
+	return false
 }
