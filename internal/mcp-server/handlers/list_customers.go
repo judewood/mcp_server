@@ -13,7 +13,6 @@ type CustomerSummary struct {
 }
 
 type ListCustomersResult struct {
-	UserFound  bool              `json:"userFound"`
 	Authorised bool              `json:"authorised"`
 	Reason     string            `json:"reason,omitempty"`
 	Customers  []CustomerSummary `json:"customers"`
@@ -27,14 +26,14 @@ func ListCustomers(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallT
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	user, found, authorised, reason := viewer(username)
+	user, authorised, reason := viewer(username)
 	result := ListCustomersResult{
-		UserFound:  found,
 		Authorised: authorised,
-		Reason:     reason,
 		Customers:  []CustomerSummary{}, // encode as [] rather than null
 	}
-	if authorised {
+	if !authorised {
+		result.Reason = deny(ctx, request.Params.Name, username, reason)
+	} else {
 		for _, c := range customers.All() {
 			if canViewCustomer(user, c) {
 				result.Customers = append(result.Customers, CustomerSummary{ID: c.ID, Name: c.Name})

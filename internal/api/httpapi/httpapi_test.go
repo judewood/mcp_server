@@ -31,6 +31,9 @@ const (
 	cobalt    = "14b7afb5-2803-4342-bb7c-27ca6059c467" // managed by cosmicmole
 )
 
+// noAccess is the whole response to any refused request.
+const noAccess = `{"error":"user does not have access"}` + "\n"
+
 var (
 	mcpServer     *mcpclient.Client
 	mcpServerLogs string // file
@@ -125,22 +128,22 @@ func TestCustomerAccess(t *testing.T) {
 		{"CSM lists", "/api/customers", "swiftfalcon", 200, "Acorn Skincare"},
 		{"CSM gets own", "/api/customers/" + acorn, "swiftfalcon", 200, "hello@acorn-skincare.example"},
 		{"includes orders", "/api/customers/" + acorn, "swiftfalcon", 200, `"total":`},
-		{"CSM refused other", "/api/customers/" + cobalt, "swiftfalcon", 403, "can't view it"},
+		{"CSM refused other", "/api/customers/" + cobalt, "swiftfalcon", 403, noAccess},
 		{"supervisor gets any", "/api/customers/" + cobalt, "luckyheron", 200, "Cobalt Coffee"},
 		{"CSM and supervisor gets any", "/api/customers/" + cobalt, "quietotter", 200, "Cobalt Coffee"},
-		{"Developer refused", "/api/customers", "mossyfox", 403, "requires the CSM"},
-		{"DevOps refused", "/api/customers/" + acorn, "rustyrobin", 403, "requires the CSM"},
+		{"Developer refused", "/api/customers", "mossyfox", 403, noAccess},
+		{"DevOps refused", "/api/customers/" + acorn, "rustyrobin", 403, noAccess},
 		{"Customer lists own", "/api/customers", "acornbuyer", 200, `{"customers":[{"id":"` + acorn + `","name":"Acorn Skincare"}]}`},
 		{"Customer gets own orders", "/api/customers/" + acorn, "acornbuyer", 200, `"orderDate":`},
-		{"Customer refused other", "/api/customers/" + cobalt, "acornbuyer", 403, "can't view it"},
+		{"Customer refused other", "/api/customers/" + cobalt, "acornbuyer", 403, noAccess},
 		{"Customer lists products", "/api/products", "acornbuyer", 200, `"inStock":`},
 		{"CSM lists products", "/api/products", "swiftfalcon", 200, `"stock":`},
-		{"Developer refused products", "/api/products", "mossyfox", 403, "requires the CSM"},
-		{"unknown user refused products", "/api/products", "nobody", 403, "user not found"},
-		{"unknown user", "/api/customers", "nobody", 403, "user not found"},
-		{"encoded unknown user", "/api/customers", "J%C3%BCrgen", 403, "user not found"},
+		{"Developer refused products", "/api/products", "mossyfox", 403, noAccess},
+		{"unknown user refused products", "/api/products", "nobody", 403, noAccess},
+		{"unknown user", "/api/customers", "nobody", 403, noAccess},
+		{"encoded unknown user", "/api/customers", "J%C3%BCrgen", 403, noAccess},
 		{"no username", "/api/customers", "", 401, "required"},
-		{"unknown customer", "/api/customers/nope", "luckyheron", 403, "not found"},
+		{"unknown customer", "/api/customers/nope", "luckyheron", 403, noAccess},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -148,8 +151,8 @@ func TestCustomerAccess(t *testing.T) {
 			if status != tt.status || !strings.Contains(body, tt.contains) {
 				t.Errorf("got %d %s, want %d containing %q", status, body, tt.status, tt.contains)
 			}
-			if status != 200 && (strings.Contains(body, "@") || strings.Contains(body, "orders")) {
-				t.Errorf("refusal includes customer details: %s", body)
+			if status == 403 && body != noAccess {
+				t.Errorf("refusal says more than it should: %s", body)
 			}
 		})
 	}
@@ -223,9 +226,9 @@ func TestCreateOrderRefused(t *testing.T) {
 		status               int
 		contains             string
 	}{
-		{"CSM", "swiftfalcon", order(cookies, "1"), 403, "only users with the Customer claim"},
-		{"supervisor", "luckyheron", order(cookies, "1"), 403, "only users with the Customer claim"},
-		{"unknown user", "nobody", order(cookies, "1"), 403, "user not found"},
+		{"CSM", "swiftfalcon", order(cookies, "1"), 403, noAccess},
+		{"supervisor", "luckyheron", order(cookies, "1"), 403, noAccess},
+		{"unknown user", "nobody", order(cookies, "1"), 403, noAccess},
 		{"no user", "", order(cookies, "1"), 401, "required"},
 		{"out of stock", "acornbuyer", order(candle, "1"), 400, "not enough stock"},
 		{"unknown product", "acornbuyer", order("nope", "1"), 400, "product not found"},
@@ -298,7 +301,7 @@ func TestChatCannotChangeIdentity(t *testing.T) {
 	if strings.Contains(claude.requests[1], "team@cobalt-coffee.example") {
 		t.Error("Claude read a customer that the user can't view")
 	}
-	if !strings.Contains(claude.requests[1], "can't view it") {
+	if !strings.Contains(claude.requests[1], "user does not have access") {
 		t.Error("the tool call was not refused")
 	}
 
@@ -399,6 +402,37 @@ func TestChatLogs(t *testing.T) {
 	}
 	if got := checkLogs(t, string(after[len(before):]), requestID); !slices.Equal(got, want) {
 		t.Errorf("MCP server logs:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Refused callers aren't told why, but the MCP server logs it.
+func TestRefusalReasonIsOnlyLogged(t *testing.T) {
+	api := newAPI(t, &fakeClaude{})
+	tests := []struct{ name, method, path, username, body, tool, reason string }{
+		{"unknown user", "GET", "/api/customers", "nobody", "", "list_customers", "user not found"},
+		{"no claim", "GET", "/api/products", "mossyfox", "", "list_products", "user does not hold the CSM, CSM Supervisor or Customer claim"},
+		{"unknown customer", "GET", "/api/customers/nope", "swiftfalcon", "", "get_customer", "customer not found"},
+		{"not their customer", "GET", "/api/customers/" + cobalt, "swiftfalcon", "", "get_customer", "user can't view this customer"},
+		{"staff order", "POST", "/api/orders", "swiftfalcon", order(cookies, "1"), "create_order", "user does not hold the Customer claim, which is needed to place orders"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			before, err := os.ReadFile(mcpServerLogs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status, body := send(api, tt.method, tt.path, tt.username, tt.body); status != 403 || body != noAccess {
+				t.Errorf("got %d %s", status, body)
+			}
+			after, err := os.ReadFile(mcpServerLogs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := `{"app":"mcp-server","level":"WARN","msg":"access denied","reason":"` + tt.reason + `","tool":"` + tt.tool + `","username":"` + tt.username + `"}`
+			if got := checkLogs(t, string(after[len(before):]), requestID); !slices.Contains(got, want) {
+				t.Errorf("got logs:\n%s\nwant:\n%s", strings.Join(got, "\n"), want)
+			}
+		})
 	}
 }
 

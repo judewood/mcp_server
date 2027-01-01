@@ -17,7 +17,6 @@ type ProductDetails struct {
 }
 
 type ListProductsResult struct {
-	UserFound  bool             `json:"userFound"`
 	Authorised bool             `json:"authorised"`
 	Reason     string           `json:"reason,omitempty"`
 	CanOrder   bool             `json:"canOrder"`
@@ -32,15 +31,15 @@ func ListProducts(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallTo
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	user, found, authorised, reason := viewer(username)
+	user, authorised, reason := viewer(username)
 	result := ListProductsResult{
-		UserFound:  found,
 		Authorised: authorised,
-		Reason:     reason,
 		CanOrder:   canOrder(user),
 		Products:   []ProductDetails{}, // encode as [] rather than null
 	}
-	if authorised {
+	if !authorised {
+		result.Reason = deny(ctx, request.Params.Name, username, reason)
+	} else {
 		for _, p := range products.All() {
 			details := ProductDetails{ID: p.ID, Name: p.Name, Price: p.Price, Image: p.Image, InStock: p.Stock > 0}
 			if isStaffViewer(user) {

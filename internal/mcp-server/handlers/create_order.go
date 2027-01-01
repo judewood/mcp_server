@@ -9,7 +9,6 @@ import (
 )
 
 type CreateOrderResult struct {
-	UserFound  bool          `json:"userFound"`
 	Authorised bool          `json:"authorised"`
 	Reason     string        `json:"reason,omitempty"` // why no order was created
 	Order      *OrderDetails `json:"order,omitempty"`
@@ -34,10 +33,10 @@ func CreateOrder(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 
 	user, found := users.Find(username)
 	if !found {
-		return mcp.NewToolResultJSON(CreateOrderResult{Reason: reasonUserNotFound})
+		return mcp.NewToolResultJSON(CreateOrderResult{Reason: deny(ctx, request.Params.Name, username, reasonUserNotFound)})
 	}
 	if !canOrder(user) {
-		return mcp.NewToolResultJSON(CreateOrderResult{UserFound: true, Reason: reasonNotCustomer})
+		return mcp.NewToolResultJSON(CreateOrderResult{Reason: deny(ctx, request.Params.Name, username, reasonNotCustomer)})
 	}
 
 	items := make([]orders.Item, 0, len(args.Items))
@@ -46,11 +45,11 @@ func CreateOrder(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 	}
 	order, err := orders.Create(user.CustomerID, items)
 	if err != nil {
-		return mcp.NewToolResultJSON(CreateOrderResult{UserFound: true, Authorised: true, Reason: err.Error()})
+		return mcp.NewToolResultJSON(CreateOrderResult{Authorised: true, Reason: err.Error()})
 	}
 	details, err := orderDetails(order)
 	if err != nil {
 		return nil, err
 	}
-	return mcp.NewToolResultJSON(CreateOrderResult{UserFound: true, Authorised: true, Order: details})
+	return mcp.NewToolResultJSON(CreateOrderResult{Authorised: true, Order: details})
 }
