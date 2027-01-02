@@ -6,7 +6,6 @@ import "github.com/mark3labs/mcp-go/server"
 // Register adds every tool to the server.
 func Register(s *server.MCPServer) {
 	s.AddTools(
-		verifyUser(),
 		getCustomer(),
 		listCustomers(),
 		listProducts(),

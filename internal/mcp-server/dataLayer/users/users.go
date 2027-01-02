@@ -10,9 +10,6 @@ const (
 	ClaimCustomer      = "Customer"
 )
 
-// AllClaims lists every claim a user can hold.
-var AllClaims = []string{ClaimCSM, ClaimCSMSupervisor, ClaimDeveloper, ClaimDevOps, ClaimCustomer}
-
 type User struct {
 	ID       string // GUID
 	Username string
@@ -53,17 +50,11 @@ func Find(username string) (User, bool) {
 	return Directory[i], true
 }
 
-// Authorise reports whether the user exists and whether they hold every
-// requested claim. Requesting no claims is never authorised.
-func Authorise(username string, claims []string) (found, authorised bool) {
-	user, found := Find(username)
-	if !found || len(claims) == 0 {
-		return found, false
+// FindByID looks up a user by GUID.
+func FindByID(id string) (User, bool) {
+	i := slices.IndexFunc(Directory, func(u User) bool { return u.ID == id })
+	if i < 0 {
+		return User{}, false
 	}
-	for _, c := range claims {
-		if !user.HasClaim(c) {
-			return true, false
-		}
-	}
-	return true, true
+	return Directory[i], true
 }

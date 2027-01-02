@@ -10,7 +10,7 @@ import (
 func listProducts() server.ServerTool {
 	return server.ServerTool{
 		Tool: mcp.NewTool("list_products",
-			mcp.WithDescription("List every product with its price in pence, so 850 is £8.50, and whether it is in stock. Exact stock levels are included only for staff. The user must hold the CSM, CSM Supervisor or Customer claim, which this tool looks up, so verify_user does not need to be called first"),
+			mcp.WithDescription("List every product with its price in pence, so 850 is £8.50, and whether it is in stock. Exact stock levels are included only for staff. The user must hold the CSM, CSM Supervisor or Customer claim, which this tool looks up"),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithIdempotentHintAnnotation(true),

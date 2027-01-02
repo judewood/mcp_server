@@ -16,7 +16,6 @@ The API starts the MCP server itself: `web UI -> API -> MCP server`.
 
 | Tool | Inputs | Returns |
 |---|---|---|
-| `verify_user` | `username`, `claims` | Whether the user is authorised: they exist and hold **all** of the claims |
 | `list_customers` | `username` | `id` and `name` of each customer the user can view |
 | `get_customer` | `username`, `customerId` (GUID) | The customer's details and orders |
 | `list_products` | `username` | Every product with its price and whether it is in stock |
@@ -113,20 +112,6 @@ Each response also repeats the result as text; only `structuredContent` is shown
 printf '%s\n' \
 '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
 | ./bin/mcp-service
-```
-
-### verify_user
-
-```
-printf '%s\n' \
-'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"verify_user","arguments":{"username":"bluebadger","claims":["Developer","DevOps"]}}}' \
-| ./bin/mcp-service
-```
-
-```json
-{
-  "authorised": true
-}
 ```
 
 ### list_customers
