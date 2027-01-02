@@ -20,6 +20,8 @@ The API starts the MCP server itself: `web UI -> API -> MCP server`.
 | `get_customer` | `username`, `customerId` (GUID) | The customer's details and orders |
 | `list_products` | `username` | Every product with its price and whether it is in stock |
 | `create_order` | `username`, `items` (`productId` and `quantity`) | The new order |
+| `cancel_order` | `username`, `orderId`, `reason` | The cancelled order |
+| `check_refund` | `username`, `orderId`, `items` (`productId`, `quantity`, `condition`), `recommendation` | A decision, and the message to show the customer |
 
 Claims: `CSM`, `CSM Supervisor`, `Developer`, `DevOps`, `Customer`. Usernames and claims are case sensitive.
 
@@ -29,10 +31,10 @@ The customer and product tools look up the user's claims themselves (in `interna
 - `CSM` can view only customers they are an account manager for
 - `Customer` can view only the customer they belong to, without its account managers
 - all three can view products, but `Customer` sees only whether each is in stock, not how many
-- only `Customer` can place orders, always for the customer they belong to
+- only `Customer` can place, cancel and refund orders, always for the customer they belong to
 - no other claim allows viewing customers or products
 
-Prices and totals are in pence (`850` is £8.50), and each order's total is worked out from current product prices. An order's `dispatchDate` is `null` until it is dispatched, and its `paymentDate` is `null` until the customer pays.
+Prices and totals are in pence (`850` is £8.50), and each order's total is worked out from current product prices. An order's `dispatchDate` is `null` until it is dispatched, its `paymentDate` is `null` until the customer pays, and its `cancelledDate` is `null` unless it is cancelled.
 
 New orders are dated today, unpaid, and take the products from stock. They are kept in memory, so they are lost when the API restarts, and Claude Desktop, which runs its own copy of the server, does not see them.
 
@@ -48,6 +50,26 @@ The MCP server publishes these as resources. The API includes them all in the AI
 | `policy://returns` | When products can be returned |
 
 To change one, edit its file in `internal/mcp-server/resources/policies`. To add one, create a file there and add a line to `Register` in `resources.go`.
+
+## Cancellations and refunds
+
+If an order has been neither paid for nor dispatched, there is nothing to refund, so the AI cancels it with `cancel_order`. The MCP server logs the reason the AI gives, as `order cancelled`.
+
+The AI passes every other cancellation or return to `check_refund`, and shows the customer the message it returns. The tool decides from the order itself. It takes only the condition of the products from the customer's word, and the AI's `recommendation` (`ALLOW`, `REFUSE` or `UNSURE`) can only make the decision stricter.
+
+| Order | Decision |
+|---|---|
+| Already cancelled | `REFUSED` |
+| Dispatched but not paid | `CONTACT_SUPPORT` |
+| Neither paid nor dispatched | None: the AI is told to use `cancel_order` |
+| Paid, not dispatched, whole order | `CANCELLED`: the order is cancelled and its products go back into stock |
+| Paid, not dispatched, part of the order | `CONTACT_SUPPORT` |
+| Dispatched, allowed by the returns policy | `RETURN_APPROVED`, with who pays the postage |
+| Dispatched, not allowed by the returns policy | `REFUSED` |
+| Dispatched but not received | `CONTACT_SUPPORT` |
+| Would be allowed, but the AI doesn't recommend it | `CONTACT_SUPPORT` |
+
+No money is refunded, as there is no payment system, and approved returns aren't recorded. The rules are in `internal/mcp-server/handlers/check_refund.go`, so if you change a policy, change them too.
 
 ## Code layout
 
@@ -186,6 +208,7 @@ printf '%s\n' \
         "orderDate": "2026-11-29",
         "dispatchDate": null,
         "paymentDate": "2026-12-17",
+        "cancelledDate": null,
         "items": [
           {
             "productId": "a138a8a3-8200-43a2-b160-4d91aeebf14a",
@@ -202,6 +225,7 @@ printf '%s\n' \
         "orderDate": "2026-07-15",
         "dispatchDate": "2026-07-20",
         "paymentDate": "2026-08-13",
+        "cancelledDate": null,
         "items": [
           {
             "productId": "118d4f99-12f6-42e4-8341-bb6db3508ec7",
@@ -215,6 +239,39 @@ printf '%s\n' \
       }
     ]
   }
+}
+```
+
+### check_refund
+
+```
+printf '%s\n' \
+'{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"check_refund","arguments":{"username":"acornbuyer","orderId":"2abdb0dc-d2b6-466f-b5fe-4ae479684fa9","items":[{"productId":"a138a8a3-8200-43a2-b160-4d91aeebf14a","quantity":20,"condition":"NOT_RECEIVED"}],"recommendation":"ALLOW"}}}' \
+| ./bin/mcp-service
+```
+
+```json
+{
+  "authorised": true,
+  "decision": "CANCELLED",
+  "message": "Your order has been cancelled."
+}
+```
+
+### cancel_order
+
+This order has been paid for, so it is not cancelled. When an order is cancelled, the response includes it.
+
+```
+printf '%s\n' \
+'{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"cancel_order","arguments":{"username":"acornbuyer","orderId":"2abdb0dc-d2b6-466f-b5fe-4ae479684fa9","reason":"Ordered by mistake"}}}' \
+| ./bin/mcp-service
+```
+
+```json
+{
+  "authorised": true,
+  "reason": "the order has been paid for, so use check_refund instead"
 }
 ```
 

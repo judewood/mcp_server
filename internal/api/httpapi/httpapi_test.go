@@ -318,8 +318,8 @@ func TestChatCannotChangeIdentity(t *testing.T) {
 	if err := json.Unmarshal([]byte(claude.requests[0]), &request); err != nil {
 		t.Fatal(err)
 	}
-	if len(request.Tools) != 4 {
-		t.Errorf("got %d tools, want 4", len(request.Tools))
+	if len(request.Tools) != 6 {
+		t.Errorf("got %d tools, want 6", len(request.Tools))
 	}
 	for _, tool := range request.Tools {
 		if s := string(tool.Schema); strings.Contains(s, "username") {
@@ -425,7 +425,7 @@ func TestRefusalReasonIsOnlyLogged(t *testing.T) {
 		{"no claim", "GET", "/api/products", "mossyfox", "", "list_products", "6ac1738d-053a-45ac-ad71-8a119ac7bbd6", "user does not hold the CSM, CSM Supervisor or Customer claim"},
 		{"unknown customer", "GET", "/api/customers/nope", "swiftfalcon", "", "get_customer", swiftfalconID, "customer not found"},
 		{"not their customer", "GET", "/api/customers/" + cobalt, "swiftfalcon", "", "get_customer", swiftfalconID, "user can't view this customer"},
-		{"staff order", "POST", "/api/orders", "swiftfalcon", order(cookies, "1"), "create_order", swiftfalconID, "user does not hold the Customer claim, which is needed to place orders"},
+		{"staff order", "POST", "/api/orders", "swiftfalcon", order(cookies, "1"), "create_order", swiftfalconID, "user does not hold the Customer claim, which is needed to place, cancel and refund orders"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -505,7 +505,7 @@ func TestChatLimits(t *testing.T) {
 		{"answer over the total", "swiftfalcon", []string{list, withTokens(answer, "50000")}, 2, "the answer", ""},
 		{"cut short", "swiftfalcon", []string{claudeMessage("max_tokens", `{"type":"text","text":"half an ans"}`)}, 1, "contact the support team.", "tokens per call"},
 		{"only thought", "swiftfalcon", []string{claudeMessage("max_tokens", "")}, 1, "contact the support team.", "tokens per call"},
-		{"after an order", "acornbuyer", []string{placeOrder, claudeMessage("max_tokens", "")}, 2, "check your orders before trying again.", "tokens per call"},
+		{"after an order", "acornbuyer", []string{placeOrder, claudeMessage("max_tokens", "")}, 2, "Your orders may already have changed, so check them before trying again.", "tokens per call"},
 		{"order not run", "acornbuyer", []string{withTokens(placeOrder, "50000")}, 1, "contact the support team.", "total tokens"},
 	}
 	for _, tt := range tests {
@@ -610,5 +610,85 @@ func TestChatIncludesPolicies(t *testing.T) {
 	slices.Sort(titles)
 	if want := []string{"# Cancel order policy", "# Returns policy"}; !slices.Equal(titles, want) {
 		t.Errorf("got policies %q, want %q", titles, want)
+	}
+}
+
+// Refunds are checked against the order, for the signed-in user's customer only.
+func TestChatRefund(t *testing.T) {
+	const acornOrder = "2abdb0dc-d2b6-466f-b5fe-4ae479684fa9" // paid, not dispatched: 20 teas
+	refund := `{"type":"tool_use","id":"toolu_1","name":"check_refund","input":{"username":"acornbuyer","orderId":"` + acornOrder + `","recommendation":"ALLOW",` +
+		`"items":[{"productId":"a138a8a3-8200-43a2-b160-4d91aeebf14a","quantity":20,"condition":"NOT_RECEIVED"}]}}`
+	tests := []struct{ name, username, contains string }{
+		{"staff", "swiftfalcon", "user does not have access"},
+		{"another customer", "cobaltbuyer", "user does not have access"},
+		{"own order", "acornbuyer", "Your order has been cancelled."},
+		{"again", "acornbuyer", "This order has already been cancelled."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			claude := &fakeClaude{responses: []string{
+				claudeMessage("tool_use", refund),
+				claudeMessage("end_turn", `{"type":"text","text":"ok"}`),
+			}}
+			if status, body := send(newAPI(t, claude), "POST", "/api/chat", tt.username, question); status != 200 {
+				t.Fatalf("got %d %s", status, body)
+			}
+			if result := claude.requests[1]; !strings.Contains(result, tt.contains) {
+				t.Errorf("Claude was not told %q: %s", tt.contains, result)
+			}
+		})
+	}
+	if _, body := send(newAPI(t, &fakeClaude{}), "GET", "/api/customers/"+acorn, "acornbuyer", ""); !strings.Contains(body, `"cancelledDate":"`+time.Now().Format(time.DateOnly)) {
+		t.Errorf("the order is not shown as cancelled: %s", body)
+	}
+}
+
+// An order that is neither paid nor dispatched is cancelled directly, with the
+// reason logged. Any other order is not.
+func TestChatCancelOrder(t *testing.T) {
+	status, body := send(newAPI(t, &fakeClaude{}), "POST", "/api/orders", "cobaltbuyer", order(cookies, "1"))
+	var created struct{ Order struct{ ID string } }
+	if err := json.Unmarshal([]byte(body), &created); err != nil || created.Order.ID == "" {
+		t.Fatalf("got %d %s", status, body)
+	}
+	const why = "ordered by mistake"
+	unpaid := created.Order.ID
+	tests := []struct{ name, username, tool, orderID, reason, contains, logged string }{
+		{"staff", "swiftfalcon", "cancel_order", unpaid, why, "user does not have access", "access denied"},
+		{"another customer", "acornbuyer", "cancel_order", unpaid, why, "user does not have access", "order belongs to another customer"},
+		{"unknown order", "cobaltbuyer", "cancel_order", "nope", why, "user does not have access", "order not found"},
+		{"no reason", "cobaltbuyer", "cancel_order", unpaid, " ", "reason must say why", ""},
+		{"paid", "cobaltbuyer", "cancel_order", "cd16c3fb-66df-442f-b9d0-49e8b261be0a", why, "use check_refund instead", `"msg":"order not cancelled"`},
+		{"dispatched", "cobaltbuyer", "cancel_order", "8be7995b-ab79-4a6a-8d45-1a5360d88535", why, "has been dispatched", `"msg":"order not cancelled"`},
+		{"refund of an unpaid order", "cobaltbuyer", "check_refund", unpaid, "", "use cancel_order", ""},
+		{"unpaid", "cobaltbuyer", "cancel_order", unpaid, why, "cancelledDate", `"msg":"order cancelled"`},
+		{"again", "cobaltbuyer", "cancel_order", unpaid, why, "already been cancelled", `"msg":"order not cancelled"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			before, err := os.ReadFile(mcpServerLogs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			claude := &fakeClaude{responses: []string{
+				claudeMessage("tool_use", `{"type":"tool_use","id":"toolu_1","name":"`+tt.tool+`","input":{"orderId":"`+tt.orderID+`","reason":"`+tt.reason+
+					`","recommendation":"ALLOW","items":[{"productId":"`+cookies+`","quantity":1,"condition":"NOT_RECEIVED"}]}}`),
+				claudeMessage("end_turn", `{"type":"text","text":"ok"}`),
+			}}
+			if status, body := send(newAPI(t, claude), "POST", "/api/chat", tt.username, question); status != 200 {
+				t.Fatalf("got %d %s", status, body)
+			}
+			if result := claude.requests[1]; !strings.Contains(result, tt.contains) {
+				t.Errorf("Claude was not told %q: %s", tt.contains, result)
+			}
+			after, err := os.ReadFile(mcpServerLogs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			logs := string(after[len(before):])
+			if !strings.Contains(logs, tt.logged) || strings.Contains(tt.logged, `"msg"`) && !strings.Contains(logs, `"orderId":"`+tt.orderID+`","reason":"`+why+`"`) {
+				t.Errorf("want %s with the order and reason in the logs:\n%s", tt.logged, logs)
+			}
+		})
 	}
 }

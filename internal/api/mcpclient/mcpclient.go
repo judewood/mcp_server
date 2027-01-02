@@ -38,12 +38,13 @@ type Customer struct {
 }
 
 type Order struct {
-	ID           string      `json:"id"`
-	OrderDate    string      `json:"orderDate"`
-	DispatchDate *string     `json:"dispatchDate"` // null if not dispatched yet
-	PaymentDate  *string     `json:"paymentDate"`  // null if not paid yet
-	Items        []OrderItem `json:"items"`
-	Total        int         `json:"total"` // pence
+	ID            string      `json:"id"`
+	OrderDate     string      `json:"orderDate"`
+	DispatchDate  *string     `json:"dispatchDate"`  // null if not dispatched yet
+	PaymentDate   *string     `json:"paymentDate"`   // null if not paid yet
+	CancelledDate *string     `json:"cancelledDate"` // null unless cancelled
+	Items         []OrderItem `json:"items"`
+	Total         int         `json:"total"` // pence
 }
 
 type OrderItem struct {

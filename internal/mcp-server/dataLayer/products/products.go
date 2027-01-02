@@ -18,7 +18,7 @@ const (
 	CookiesID    = "43b5d6a4-5f3a-4d6b-8905-7ab965b8d138"
 	DogTreatsID  = "9b3ddfc5-90d8-4a11-ad9b-d6651c288d7a"
 	SocksID      = "d30c041e-f084-499e-af6f-3c71fc70b6e2"
-	GiftBoxID    = "0be49371-084f-40d1-9ca3-8be95da78304"
+	FootballID   = "0be49371-084f-40d1-9ca3-8be95da78304"
 )
 
 type Product struct {
@@ -27,6 +27,8 @@ type Product struct {
 	Price int    `json:"price"` // pence
 	Stock int    `json:"stock"` // 0 to 100
 	Image string `json:"image"` // an emoji
+	// ReturnUnopenedOnly is for food and products used in contact with the body.
+	ReturnUnopenedOnly bool `json:"-"`
 }
 
 // ErrNotFound and ErrNotEnoughStock are the reasons TakeStock can fail.
@@ -41,18 +43,18 @@ var mu sync.RWMutex
 // catalog is placeholder data until products are moved to a database. Changes to
 // it are lost when the server stops.
 var catalog = []Product{
-	{ID: ShampooID, Name: "Shampoo", Price: 850, Stock: 64, Image: "🧴"},
-	{ID: SoapID, Name: "Soap Bar", Price: 399, Stock: 100, Image: "🧼"},
-	{ID: LipstickID, Name: "Lipstick", Price: 1499, Stock: 23, Image: "💄"},
-	{ID: ToothbrushID, Name: "Toothbrush", Price: 475, Stock: 81, Image: "🪥"},
+	{ID: ShampooID, Name: "Shampoo", Price: 850, Stock: 64, Image: "🧴", ReturnUnopenedOnly: true},
+	{ID: SoapID, Name: "Soap Bar", Price: 399, Stock: 100, Image: "🧼", ReturnUnopenedOnly: true},
+	{ID: LipstickID, Name: "Lipstick", Price: 1499, Stock: 23, Image: "💄", ReturnUnopenedOnly: true},
+	{ID: ToothbrushID, Name: "Toothbrush", Price: 475, Stock: 81, Image: "🪥", ReturnUnopenedOnly: true},
 	{ID: CandleID, Name: "Scented Candle", Price: 1800, Stock: 0, Image: "🕯️"},
-	{ID: CoffeeID, Name: "Coffee Beans", Price: 1250, Stock: 47, Image: "☕"},
-	{ID: TeaID, Name: "Tea Selection", Price: 925, Stock: 92, Image: "🍵"},
-	{ID: ChocolateID, Name: "Chocolate Box", Price: 1399, Stock: 8, Image: "🍫"},
-	{ID: CookiesID, Name: "Cookies", Price: 599, Stock: 35, Image: "🍪"},
-	{ID: DogTreatsID, Name: "Dog Treats", Price: 725, Stock: 58, Image: "🦴"},
-	{ID: SocksID, Name: "Sports Socks", Price: 1000, Stock: 3, Image: "🧦"},
-	{ID: GiftBoxID, Name: "Gift Box", Price: 3500, Stock: 16, Image: "🎁"},
+	{ID: CoffeeID, Name: "Coffee Beans", Price: 1250, Stock: 47, Image: "☕", ReturnUnopenedOnly: true},
+	{ID: TeaID, Name: "Tea Selection", Price: 925, Stock: 92, Image: "🍵", ReturnUnopenedOnly: true},
+	{ID: ChocolateID, Name: "Chocolate Box", Price: 1399, Stock: 8, Image: "🍫", ReturnUnopenedOnly: true},
+	{ID: CookiesID, Name: "Cookies", Price: 599, Stock: 35, Image: "🍪", ReturnUnopenedOnly: true},
+	{ID: DogTreatsID, Name: "Dog Treats", Price: 725, Stock: 58, Image: "🦴", ReturnUnopenedOnly: true},
+	{ID: SocksID, Name: "Sports Socks", Price: 1000, Stock: 3, Image: "🧦", ReturnUnopenedOnly: true},
+	{ID: FootballID, Name: "Football", Price: 3500, Stock: 16, Image: "⚽"},
 }
 
 // All returns every product.
@@ -91,6 +93,20 @@ func TakeStock(quantities map[string]int) error {
 		catalog[index(id)].Stock -= quantity
 	}
 	return nil
+}
+
+// maxStock is the most of one product that is held.
+const maxStock = 100
+
+// ReturnStock adds the quantity given for each product ID to stock, up to maxStock.
+func ReturnStock(quantities map[string]int) {
+	mu.Lock()
+	defer mu.Unlock()
+	for id, quantity := range quantities {
+		if i := index(id); i >= 0 {
+			catalog[i].Stock = min(catalog[i].Stock+quantity, maxStock)
+		}
+	}
 }
 
 func index(id string) int {
