@@ -6,6 +6,7 @@ export type Order = {
   orderDate: string
   dispatchDate: string | null // null if not dispatched yet
   paymentDate: string | null // null if not paid yet
+  cancelledDate: string | null // null unless cancelled
   items: OrderItem[]
   total: number
 }

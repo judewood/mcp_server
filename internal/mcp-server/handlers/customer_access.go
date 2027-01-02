@@ -5,6 +5,7 @@ import (
 
 	"mcp-server-one/internal/logging"
 	"mcp-server-one/internal/mcp-server/dataLayer/customers"
+	"mcp-server-one/internal/mcp-server/dataLayer/orders"
 	"mcp-server-one/internal/mcp-server/dataLayer/users"
 )
 
@@ -16,8 +17,10 @@ const noAccess = "user does not have access"
 const (
 	reasonUserNotFound     = "user not found"
 	reasonClaimRequired    = "user does not hold the CSM, CSM Supervisor or Customer claim"
-	reasonNotCustomer      = "user does not hold the Customer claim, which is needed to place orders"
+	reasonNotCustomer      = "user does not hold the Customer claim, which is needed to place, cancel and refund orders"
 	reasonCustomerNotFound = "customer not found"
+	reasonOrderNotFound    = "order not found"
+	reasonNotTheirOrder    = "order belongs to another customer"
 	reasonNotTheirCustomer = "user can't view this customer"
 )
 
@@ -62,8 +65,28 @@ func canViewCustomer(user users.User, c customers.Customer) bool {
 	}
 }
 
-// canOrder reports whether the user may place orders, for the customer they
-// belong to.
+// canOrder reports whether the user may place, cancel and refund orders, for the
+// customer they belong to.
 func canOrder(user users.User) bool {
 	return user.HasClaim(users.ClaimCustomer) && user.CustomerID != ""
+}
+
+// ownOrder finds an order that the user may cancel or refund. If they may not,
+// denied says why: pass it to deny, not to the caller.
+func ownOrder(username, orderID string) (order orders.Order, denied string) {
+	user, found := users.Find(username)
+	if !found {
+		return orders.Order{}, reasonUserNotFound
+	}
+	if !canOrder(user) {
+		return orders.Order{}, reasonNotCustomer
+	}
+	order, found = orders.FindByID(orderID)
+	if !found {
+		return orders.Order{}, reasonOrderNotFound
+	}
+	if order.CustomerID != user.CustomerID {
+		return orders.Order{}, reasonNotTheirOrder
+	}
+	return order, ""
 }

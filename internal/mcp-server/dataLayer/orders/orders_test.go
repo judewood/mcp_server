@@ -12,7 +12,7 @@ import (
 )
 
 func TestTotal(t *testing.T) {
-	o := Order{Items: []Item{{products.ShampooID, 2}, {products.GiftBoxID, 3}}}
+	o := Order{Items: []Item{{products.ShampooID, 2}, {products.FootballID, 3}}}
 	if got, err := o.Total(); err != nil || got != 2*850+3*3500 {
 		t.Errorf("got %d, %v, want 12200", got, err)
 	}
@@ -96,6 +96,34 @@ func TestCreate(t *testing.T) {
 	}
 }
 
+func TestCancel(t *testing.T) {
+	keepOrders(t)
+	before, _ := products.FindByID(products.LipstickID)
+	order, err := Create(acorn, []Item{{products.LipstickID, 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Cancel(order.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := FindByID(order.ID)
+	if got.CancelledDate == nil || *got.CancelledDate != time.Now().Format(time.DateOnly) {
+		t.Errorf("got cancelled date %v", got.CancelledDate)
+	}
+	if after, _ := products.FindByID(products.LipstickID); after.Stock != before.Stock {
+		t.Errorf("stock is %d, want %d", after.Stock, before.Stock)
+	}
+	if err := Cancel(order.ID); !errors.Is(err, ErrCannotCancel) {
+		t.Errorf("cancelled twice: %v", err)
+	}
+	if err := Cancel("01eaa039-aa21-46ff-a199-d305698758aa"); !errors.Is(err, ErrCannotCancel) {
+		t.Errorf("cancelled a dispatched order: %v", err)
+	}
+	if Cancel("nope") == nil {
+		t.Error("cancelled an unknown order")
+	}
+}
+
 func TestCreateInvalid(t *testing.T) {
 	keepOrders(t)
 	before := len(all)
@@ -123,12 +151,12 @@ func TestCreateInvalid(t *testing.T) {
 
 func TestCreateAtTheSameTimeDoesNotOversell(t *testing.T) {
 	keepOrders(t)
-	p, _ := products.FindByID(products.GiftBoxID)
+	p, _ := products.FindByID(products.FootballID)
 	var wg sync.WaitGroup
 	results := make(chan error, 50)
 	for range 50 {
 		wg.Go(func() {
-			_, err := Create(acorn, []Item{{products.GiftBoxID, 1}})
+			_, err := Create(acorn, []Item{{products.FootballID, 1}})
 			ForCustomer(acorn)
 			results <- err
 		})
@@ -141,7 +169,7 @@ func TestCreateAtTheSameTimeDoesNotOversell(t *testing.T) {
 			made++
 		}
 	}
-	if after, _ := products.FindByID(products.GiftBoxID); made != p.Stock || after.Stock != 0 {
+	if after, _ := products.FindByID(products.FootballID); made != p.Stock || after.Stock != 0 {
 		t.Errorf("made %d orders from stock of %d, leaving %d", made, p.Stock, after.Stock)
 	}
 }

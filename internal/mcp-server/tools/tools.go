@@ -10,5 +10,7 @@ func Register(s *server.MCPServer) {
 		listCustomers(),
 		listProducts(),
 		createOrder(),
+		checkRefund(),
+		cancelOrder(),
 	)
 }

@@ -76,7 +76,11 @@ function Details({ user, id, refreshCount }: { user: User; id: string; refreshCo
         <dd key={order.id} className="order">
           <div className="dates">
             <span>Ordered {formatDate(order.orderDate)}</span>
-            <span>{order.dispatchDate ? `Dispatched ${formatDate(order.dispatchDate)}` : 'Not dispatched'}</span>
+            {order.cancelledDate ? (
+              <strong>Cancelled {formatDate(order.cancelledDate)}</strong>
+            ) : (
+              <span>{order.dispatchDate ? `Dispatched ${formatDate(order.dispatchDate)}` : 'Not dispatched'}</span>
+            )}
             {order.paymentDate ? (
               <span>Paid {formatDate(order.paymentDate)}</span>
             ) : (

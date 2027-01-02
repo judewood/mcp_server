@@ -31,9 +31,9 @@ const (
 
 const (
 	tooComplex = "That question is too complex for me to answer here. Please contact the support team."
-	// checkOrders is added if an order may have been placed before the limit was
-	// reached, so that the user doesn't place it twice.
-	checkOrders = " An order may already have been placed, so check your orders before trying again."
+	// checkOrders is added if an order may have been placed or cancelled before the
+	// limit was reached, so that the user doesn't repeat it.
+	checkOrders = " Your orders may already have changed, so check them before trying again."
 )
 
 const (
@@ -113,7 +113,7 @@ func (a *Assistant) Reply(ctx context.Context, id mcpclient.Identity, conversati
 	var used usage
 	defer func() { used.log(ctx) }() // even if a later call fails
 	var reply *anthropic.BetaMessage
-	ordering := false
+	changing := false
 	for {
 		started = time.Time{}
 		message, err := runner.NextMessage(timedCtx)
@@ -130,13 +130,15 @@ func (a *Assistant) Reply(ctx context.Context, id mcpclient.Identity, conversati
 		reply = message
 		if limit := limitReached(message, used); limit != "" {
 			logging.From(ctx).Warn("ai limit reached", "limit", limit, "incompleteText", replyText(message))
-			if ordering {
+			if changing {
 				return tooComplex + checkOrders, nil
 			}
 			return tooComplex, nil
 		}
 		// The next call to NextMessage runs the tools that this message asks for.
-		ordering = ordering || usesTool(message, "create_order")
+		for _, tool := range []string{"create_order", "check_refund", "cancel_order"} {
+			changing = changing || usesTool(message, tool)
+		}
 	}
 	if reply == nil {
 		return "", errors.New("no reply from Claude")

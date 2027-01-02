@@ -20,12 +20,13 @@ type Item struct {
 
 // Order dates are in the form YYYY-MM-DD.
 type Order struct {
-	ID           string
-	CustomerID   string
-	OrderDate    string
-	DispatchDate *string // nil if the order hasn't been dispatched yet
-	PaymentDate  *string // nil if the customer hasn't paid yet
-	Items        []Item
+	ID            string
+	CustomerID    string
+	OrderDate     string
+	DispatchDate  *string // nil if the order hasn't been dispatched yet
+	PaymentDate   *string // nil if the customer hasn't paid yet
+	CancelledDate *string // nil unless the order has been cancelled
+	Items         []Item
 }
 
 // Total works out the cost of the order, in pence, from the products'
@@ -80,7 +81,7 @@ var all = []Order{
 	{ID: "1675954b-ca5a-4095-ba4d-8884b6b7531e", CustomerID: "73f3d5bc-80aa-4171-ba15-e756000d1a2e", OrderDate: "2026-10-04", DispatchDate: new("2026-10-06"), PaymentDate: new("2026-10-17"), Items: []Item{{products.ChocolateID, 3}, {products.SoapID, 5}, {products.SocksID, 20}}},
 	{ID: "97b482d5-a15d-4c5f-95f9-5228d4c7eabd", CustomerID: "73f3d5bc-80aa-4171-ba15-e756000d1a2e", OrderDate: "2026-05-14", DispatchDate: new("2026-05-15"), PaymentDate: new("2026-05-23"), Items: []Item{{products.SoapID, 20}, {products.ShampooID, 10}, {products.CandleID, 20}}},
 	// Juniper Drinks
-	{ID: "d9fa89bc-c479-47bf-bc1a-f545bc60149b", CustomerID: "1e331c87-099e-4896-9444-2271bed8dc07", OrderDate: "2026-09-14", DispatchDate: new("2026-09-16"), PaymentDate: new("2026-09-26"), Items: []Item{{products.GiftBoxID, 20}, {products.TeaID, 3}}},
+	{ID: "d9fa89bc-c479-47bf-bc1a-f545bc60149b", CustomerID: "1e331c87-099e-4896-9444-2271bed8dc07", OrderDate: "2026-09-14", DispatchDate: new("2026-09-16"), PaymentDate: new("2026-09-26"), Items: []Item{{products.FootballID, 20}, {products.TeaID, 3}}},
 	{ID: "4f82d77d-c494-40b3-8e5d-2257d131b979", CustomerID: "1e331c87-099e-4896-9444-2271bed8dc07", OrderDate: "2026-06-24", DispatchDate: new("2026-06-28"), PaymentDate: new("2026-07-12"), Items: []Item{{products.ChocolateID, 3}}},
 	// Kestrel Sports
 	{ID: "087872ec-2a18-4f27-aace-b689c0b3c4fb", CustomerID: "ab56bde9-653d-4ea8-9f92-016becf75980", OrderDate: "2026-11-30", DispatchDate: new("2026-12-03"), PaymentDate: new("2026-12-28"), Items: []Item{{products.SoapID, 2}, {products.ChocolateID, 3}, {products.ShampooID, 2}}},
@@ -95,9 +96,9 @@ var all = []Order{
 	{ID: "738a1773-680a-4e8e-b47c-615e12d36559", CustomerID: "180a03eb-4685-4993-a71b-a80c33174311", OrderDate: "2026-10-09", DispatchDate: new("2026-10-14"), PaymentDate: new("2026-11-04"), Items: []Item{{products.DogTreatsID, 3}, {products.LipstickID, 3}}},
 	{ID: "69657d4b-4fb5-4783-91cd-4814e327d1e5", CustomerID: "180a03eb-4685-4993-a71b-a80c33174311", OrderDate: "2026-07-28", DispatchDate: new("2026-08-02"), PaymentDate: nil, Items: []Item{{products.LipstickID, 5}}},
 	// Orchard Baby
-	{ID: "c7630bc5-18d4-41e6-9284-b3f99ceeacb8", CustomerID: "5094e6ee-fff7-462d-9894-389cb467b793", OrderDate: "2026-10-29", DispatchDate: new("2026-11-02"), PaymentDate: new("2026-11-25"), Items: []Item{{products.DogTreatsID, 3}, {products.GiftBoxID, 2}}},
+	{ID: "c7630bc5-18d4-41e6-9284-b3f99ceeacb8", CustomerID: "5094e6ee-fff7-462d-9894-389cb467b793", OrderDate: "2026-10-29", DispatchDate: new("2026-11-02"), PaymentDate: new("2026-11-25"), Items: []Item{{products.DogTreatsID, 3}, {products.FootballID, 2}}},
 	{ID: "1e2ab709-f428-45a3-83de-ea8c1714b233", CustomerID: "5094e6ee-fff7-462d-9894-389cb467b793", OrderDate: "2026-07-01", DispatchDate: new("2026-07-03"), PaymentDate: new("2026-07-03"), Items: []Item{{products.CookiesID, 5}, {products.DogTreatsID, 20}, {products.ShampooID, 10}}},
-	{ID: "393c1de8-9864-4655-84f6-d0070f1a1882", CustomerID: "5094e6ee-fff7-462d-9894-389cb467b793", OrderDate: "2026-04-25", DispatchDate: new("2026-04-27"), PaymentDate: new("2026-05-08"), Items: []Item{{products.TeaID, 5}, {products.GiftBoxID, 1}}},
+	{ID: "393c1de8-9864-4655-84f6-d0070f1a1882", CustomerID: "5094e6ee-fff7-462d-9894-389cb467b793", OrderDate: "2026-04-25", DispatchDate: new("2026-04-27"), PaymentDate: new("2026-05-08"), Items: []Item{{products.TeaID, 5}, {products.FootballID, 1}}},
 	// Pebble Homeware
 	{ID: "ecdc706a-24ee-4188-8471-665fcce810c5", CustomerID: "9a3af607-ecc4-45c3-a185-d09286f10393", OrderDate: "2026-12-27", DispatchDate: nil, PaymentDate: nil, Items: []Item{{products.TeaID, 1}, {products.ShampooID, 2}, {products.ToothbrushID, 5}}},
 	{ID: "05a21705-dc79-4cd3-b261-49fa5a4bc092", CustomerID: "9a3af607-ecc4-45c3-a185-d09286f10393", OrderDate: "2026-07-08", DispatchDate: new("2026-07-09"), PaymentDate: new("2026-08-01"), Items: []Item{{products.SoapID, 3}}},
@@ -109,10 +110,10 @@ var all = []Order{
 	{ID: "d8f64ae9-3d08-473a-8ed3-163c9f5f3f84", CustomerID: "9c71f0b9-d00c-499f-8ae4-b2dc7cd82864", OrderDate: "2026-09-02", DispatchDate: new("2026-09-04"), PaymentDate: new("2026-09-10"), Items: []Item{{products.SocksID, 3}}},
 	{ID: "a33de9ff-7bd8-4e78-b2dd-8d38393d6f13", CustomerID: "9c71f0b9-d00c-499f-8ae4-b2dc7cd82864", OrderDate: "2026-08-27", DispatchDate: new("2026-08-29"), PaymentDate: nil, Items: []Item{{products.DogTreatsID, 5}, {products.CoffeeID, 1}}},
 	// Saffron Kitchen
-	{ID: "1a8095f5-1325-4674-aaa4-4fd007734912", CustomerID: "3614d4ac-b87d-4ad5-8ecc-f5c7e9fa1559", OrderDate: "2026-12-16", DispatchDate: nil, PaymentDate: nil, Items: []Item{{products.ChocolateID, 5}, {products.GiftBoxID, 3}}},
+	{ID: "1a8095f5-1325-4674-aaa4-4fd007734912", CustomerID: "3614d4ac-b87d-4ad5-8ecc-f5c7e9fa1559", OrderDate: "2026-12-16", DispatchDate: nil, PaymentDate: nil, Items: []Item{{products.ChocolateID, 5}, {products.FootballID, 3}}},
 	{ID: "836f1dfc-6e12-4dfc-bb14-769e3d20626a", CustomerID: "3614d4ac-b87d-4ad5-8ecc-f5c7e9fa1559", OrderDate: "2026-06-24", DispatchDate: new("2026-06-26"), PaymentDate: new("2026-06-25"), Items: []Item{{products.LipstickID, 1}}},
 	// Thistle Laundry
-	{ID: "b45f18ea-a793-4f66-b57e-c4e7fcbb4568", CustomerID: "ddc17417-e7a7-4944-b321-dae9b067cb3d", OrderDate: "2026-11-07", DispatchDate: new("2026-11-10"), PaymentDate: new("2026-11-16"), Items: []Item{{products.GiftBoxID, 5}, {products.CandleID, 20}}},
+	{ID: "b45f18ea-a793-4f66-b57e-c4e7fcbb4568", CustomerID: "ddc17417-e7a7-4944-b321-dae9b067cb3d", OrderDate: "2026-11-07", DispatchDate: new("2026-11-10"), PaymentDate: new("2026-11-16"), Items: []Item{{products.FootballID, 5}, {products.CandleID, 20}}},
 	{ID: "2a6945a3-830c-46ca-99b1-9f0edaa38be8", CustomerID: "ddc17417-e7a7-4944-b321-dae9b067cb3d", OrderDate: "2026-08-12", DispatchDate: new("2026-08-15"), PaymentDate: nil, Items: []Item{{products.CookiesID, 1}}},
 	{ID: "6c7c56c7-49f7-426b-83a5-0e5679c24101", CustomerID: "ddc17417-e7a7-4944-b321-dae9b067cb3d", OrderDate: "2026-01-12", DispatchDate: new("2026-01-14"), PaymentDate: new("2026-01-22"), Items: []Item{{products.CookiesID, 3}}},
 }
@@ -129,6 +130,44 @@ func ForCustomer(customerID string) []Order {
 	}
 	slices.SortStableFunc(found, func(a, b Order) int { return cmp.Compare(b.OrderDate, a.OrderDate) })
 	return found
+}
+
+// FindByID looks up an order by GUID.
+func FindByID(id string) (Order, bool) {
+	mu.RLock()
+	defer mu.RUnlock()
+	i := index(id)
+	if i < 0 {
+		return Order{}, false
+	}
+	return all[i], true
+}
+
+func index(id string) int {
+	return slices.IndexFunc(all, func(o Order) bool { return o.ID == id })
+}
+
+// ErrCannotCancel means that an order has been dispatched or is already cancelled.
+var ErrCannotCancel = errors.New("order can't be cancelled")
+
+// Cancel marks an order as cancelled today and returns its items to stock.
+func Cancel(id string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	i := index(id)
+	if i < 0 {
+		return fmt.Errorf("unknown order %s", id)
+	}
+	if all[i].DispatchDate != nil || all[i].CancelledDate != nil {
+		return ErrCannotCancel
+	}
+	all[i].CancelledDate = new(time.Now().Format(time.DateOnly))
+	quantities := map[string]int{}
+	for _, item := range all[i].Items {
+		quantities[item.ProductID] += item.Quantity
+	}
+	products.ReturnStock(quantities)
+	return nil
 }
 
 // MaxQuantity is the most of one product that an order can include.
