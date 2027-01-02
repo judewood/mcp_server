@@ -91,7 +91,7 @@ These can also be set in `.env`:
 
 Both Go apps log JSON to the terminal running `make api`. The UI creates a request ID for each call, which the API passes on to the MCP server, so you can follow one request through both by its `requestId`. Logs identify users by `userId`, not username (`unknown` if there is no such user). API lines written before the user is checked have no `userId`, but the MCP server's line with the same `requestId` does. Logs include what users type and the AI's replies.
 
-Each chat question also logs `ai tokens used`: the total input and output tokens for every call to Claude it took, and the models used. It includes how many input and output tokens are left in your Claude rate limit, which refills continually. If a question reaches a limit, `ai limit reached` says which, with any incomplete answer.
+Each call to Claude logs `ai call`, with how long it took, its tokens and why Claude stopped. Each chat question then logs `ai tokens used`: the total input and output tokens for every call to Claude it took, and the models used. It includes how many input and output tokens are left in your Claude rate limit, which refills continually. If a question reaches a limit, `ai limit reached` says which, with any incomplete answer.
 
 ## Test
 

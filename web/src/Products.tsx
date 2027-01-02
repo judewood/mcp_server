@@ -56,9 +56,25 @@ export function Products({ user, refreshCount, onOrder }: Props) {
 
   return (
     <section className="panel" aria-label="Products">
-      <h2>Products</h2>
-      {!products && !error && <p className="hint">Loading…</p>}
       <form onSubmit={submit}>
+        <div className="products-header">
+          <h2>Products</h2>
+          {canOrder && (
+            <div className="place-order">
+              <strong>Total {pounds(total)}</strong>
+              <button disabled={saving || items.length === 0}>{saving ? 'Placing…' : 'Place order'}</button>
+            </div>
+          )}
+        </div>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <p role="status" className="status">
+          {placed}
+        </p>
+        {!products && !error && <p className="hint">Loading…</p>}
         {products && (
           <table>
             <thead>
@@ -98,21 +114,7 @@ export function Products({ user, refreshCount, onOrder }: Props) {
             </tbody>
           </table>
         )}
-        {canOrder && (
-          <div className="place-order">
-            <strong>Total {pounds(total)}</strong>
-            <button disabled={saving || items.length === 0}>{saving ? 'Placing…' : 'Place order'}</button>
-          </div>
-        )}
       </form>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      <p role="status" className="status">
-        {placed}
-      </p>
     </section>
   )
 }

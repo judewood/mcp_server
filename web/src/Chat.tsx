@@ -44,9 +44,6 @@ export function Chat({ user, onReply }: Props) {
     <section className="panel chat" aria-label="Ask the AI">
       <h2>Ask a question</h2>
       <div className="messages" aria-live="polite">
-        {messages.length === 0 && !waiting && (
-          <p className="hint">For example: which orders haven't been paid?</p>
-        )}
         {messages.map((m, i) => (
           <p key={i} className={`message ${m.role}`}>
             {m.text}

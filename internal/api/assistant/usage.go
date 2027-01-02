@@ -20,7 +20,9 @@ type usage struct {
 	rateLimits    []any // log fields
 }
 
-func (u *usage) add(m *anthropic.BetaMessage) {
+// add counts one call to Claude and returns the tokens that call used.
+func (u *usage) add(m *anthropic.BetaMessage) (input, output int64) {
+	inputBefore, outputBefore := u.input, u.output
 	u.calls++
 	// Iterations lists every attempt, including any that was declined and retried
 	// on another model. The top-level counts cover only the last attempt.
@@ -32,10 +34,11 @@ func (u *usage) add(m *anthropic.BetaMessage) {
 			}
 			u.count(model, i.InputTokens+i.CacheCreationInputTokens+i.CacheReadInputTokens, i.OutputTokens)
 		}
-		return
+		return u.input - inputBefore, u.output - outputBefore
 	}
 	t := m.Usage
 	u.count(string(m.Model), t.InputTokens+t.CacheCreationInputTokens+t.CacheReadInputTokens, t.OutputTokens)
+	return u.input - inputBefore, u.output - outputBefore
 }
 
 func (u *usage) count(model string, input, output int64) {

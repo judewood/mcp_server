@@ -349,7 +349,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 }
 
 // checkLogs checks that each line is JSON with the request ID, and returns them
-// without the time.
+// without the time and duration.
 func checkLogs(t *testing.T, logs, requestID string) []string {
 	t.Helper()
 	var lines []string
@@ -362,6 +362,10 @@ func checkLogs(t *testing.T, logs, requestID string) []string {
 		if entry["requestId"] != requestID {
 			t.Errorf("request ID is not %s: %s", requestID, line)
 		}
+		if _, ok := entry["durationMs"].(float64); !ok && entry["msg"] == "ai call" {
+			t.Errorf("no duration: %s", line)
+		}
+		delete(entry, "durationMs")
 		delete(entry, "time")
 		delete(entry, "requestId")
 		b, _ := json.Marshal(entry)
@@ -389,7 +393,9 @@ func TestChatLogs(t *testing.T) {
 	want := []string{
 		`{` + listArgs + `,"caller":"api","level":"INFO","msg":"tool call","tool":"list_customers"}`,
 		`{"level":"INFO","msg":"chat input","text":"new\nquestion",` + user + `}`,
+		`{"call":1,"inputTokens":1,"level":"INFO","model":"claude-opus-5-6","msg":"ai call","outputTokens":1,"stopReason":"tool_use",` + user + `}`,
 		`{` + getArgs + `,"caller":"ai","level":"INFO","msg":"tool call","tool":"get_customer",` + user + `}`,
+		`{"call":2,"inputTokens":1,"level":"INFO","model":"claude-opus-5-6","msg":"ai call","outputTokens":1,"stopReason":"end_turn",` + user + `}`,
 		`{"calls":2,"inputTokens":2,"level":"INFO","models":["claude-opus-5-6"],"msg":"ai tokens used","outputTokens":2,"rateLimitInputTokensRemaining":998,"rateLimitOutputTokensRemaining":498,"totalTokens":4,` + user + `}`,
 		`{"level":"INFO","msg":"chat reply","promptVersion":` + strconv.Itoa(assistant.SystemPromptVersion) + `,"text":"the reply",` + user + `}`,
 	}
