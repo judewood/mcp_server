@@ -16,7 +16,6 @@ const noAccess = "user does not have access"
 const (
 	reasonUserNotFound     = "user not found"
 	reasonClaimRequired    = "user does not hold the CSM, CSM Supervisor or Customer claim"
-	reasonClaimsNotHeld    = "user does not hold all of the requested claims"
 	reasonNotCustomer      = "user does not hold the Customer claim, which is needed to place orders"
 	reasonCustomerNotFound = "customer not found"
 	reasonNotTheirCustomer = "user can't view this customer"
@@ -56,7 +55,7 @@ func canViewCustomer(user users.User, c customers.Customer) bool {
 	switch {
 	case user.HasClaim(users.ClaimCSMSupervisor):
 		return true
-	case user.HasClaim(users.ClaimCSM) && c.HasAccountManager(user.Username):
+	case user.HasClaim(users.ClaimCSM) && c.HasAccountManager(user.ID):
 		return true
 	default:
 		return user.HasClaim(users.ClaimCustomer) && user.CustomerID == c.ID

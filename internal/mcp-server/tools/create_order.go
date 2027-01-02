@@ -11,7 +11,7 @@ import (
 func createOrder() server.ServerTool {
 	return server.ServerTool{
 		Tool: mcp.NewTool("create_order",
-			mcp.WithDescription("Place a new order, which takes the products from stock. The order is for the customer the user belongs to, dated today and unpaid. The user must hold the Customer claim, which this tool looks up, so verify_user does not need to be called first. If no order is returned, none was placed and reason says why. Each call places another order, so don't repeat one that succeeded"),
+			mcp.WithDescription("Place a new order, which takes the products from stock. The order is for the customer the user belongs to, dated today and unpaid. The user must hold the Customer claim, which this tool looks up. If no order is returned, none was placed and reason says why. Each call places another order, so don't repeat one that succeeded"),
 			mcp.WithReadOnlyHintAnnotation(false),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithIdempotentHintAnnotation(false),

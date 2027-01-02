@@ -6,6 +6,7 @@ import (
 	"mcp-server-one/internal/mcp-server/dataLayer/customers"
 	"mcp-server-one/internal/mcp-server/dataLayer/orders"
 	"mcp-server-one/internal/mcp-server/dataLayer/products"
+	"mcp-server-one/internal/mcp-server/dataLayer/users"
 
 	"github.com/mark3labs/mcp-go/mcp"
 )
@@ -14,7 +15,7 @@ type CustomerDetails struct {
 	ID              string         `json:"id"`
 	Name            string         `json:"name"`
 	ContactEmail    string         `json:"contactEmail"`
-	AccountManagers []string       `json:"accountManagers,omitempty"` // staff only
+	AccountManagers []string       `json:"accountManagers,omitempty"` // usernames, staff only
 	Orders          []OrderDetails `json:"orders"`
 }
 
@@ -70,8 +71,10 @@ func GetCustomer(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 	if err != nil {
 		return nil, err
 	}
-	if !isStaffViewer(user) {
-		details.AccountManagers = nil // staff usernames are not for customers
+	if isStaffViewer(user) { // staff usernames are not for customers
+		if details.AccountManagers, err = usernames(customer.AccountManagers); err != nil {
+			return nil, err
+		}
 	}
 	return mcp.NewToolResultJSON(GetCustomerResult{
 		Authorised: true,
@@ -79,13 +82,25 @@ func GetCustomer(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToo
 	})
 }
 
+// usernames looks up users by ID, so that staff see names they recognise.
+func usernames(ids []string) ([]string, error) {
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		user, ok := users.FindByID(id)
+		if !ok {
+			return nil, fmt.Errorf("unknown user %s", id)
+		}
+		names = append(names, user.Username)
+	}
+	return names, nil
+}
+
 func customerDetails(c customers.Customer) (*CustomerDetails, error) {
 	details := &CustomerDetails{
-		ID:              c.ID,
-		Name:            c.Name,
-		ContactEmail:    c.ContactEmail,
-		AccountManagers: c.AccountManagers,
-		Orders:          []OrderDetails{}, // encode as [] rather than null
+		ID:           c.ID,
+		Name:         c.Name,
+		ContactEmail: c.ContactEmail,
+		Orders:       []OrderDetails{}, // encode as [] rather than null
 	}
 	for _, o := range orders.ForCustomer(c.ID) {
 		order, err := orderDetails(o)

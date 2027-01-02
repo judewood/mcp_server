@@ -317,8 +317,8 @@ func TestChatCannotChangeIdentity(t *testing.T) {
 	if err := json.Unmarshal([]byte(claude.requests[0]), &request); err != nil {
 		t.Fatal(err)
 	}
-	if len(request.Tools) != 5 {
-		t.Errorf("got %d tools, want 5", len(request.Tools))
+	if len(request.Tools) != 4 {
+		t.Errorf("got %d tools, want 4", len(request.Tools))
 	}
 	for _, tool := range request.Tools {
 		if s := string(tool.Schema); strings.Contains(s, "username") {

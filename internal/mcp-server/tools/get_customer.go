@@ -10,7 +10,7 @@ import (
 func getCustomer() server.ServerTool {
 	return server.ServerTool{
 		Tool: mcp.NewTool("get_customer",
-			mcp.WithDescription("Get a customer's details and orders. Prices and totals are in pence, so 850 is £8.50. An order's paymentDate is null if the customer hasn't paid yet. With the CSM Supervisor claim any customer can be viewed; with CSM only customers the user is an account manager for; with Customer only the one the user belongs to. The tool looks up the claims, so verify_user does not need to be called first"),
+			mcp.WithDescription("Get a customer's details and orders. Prices and totals are in pence, so 850 is £8.50. An order's paymentDate is null if the customer hasn't paid yet. With the CSM Supervisor claim any customer can be viewed; with CSM only customers the user is an account manager for; with Customer only the one the user belongs to. The tool looks up the claims"),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithIdempotentHintAnnotation(true),

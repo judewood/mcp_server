@@ -35,3 +35,16 @@ func TestCustomerUsersBelongToOneCustomer(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountManagersAreUsers(t *testing.T) {
+	for _, c := range customers.All() {
+		if len(c.AccountManagers) == 0 {
+			t.Errorf("%s has no account manager", c.Name)
+		}
+		for _, id := range c.AccountManagers {
+			if _, ok := users.FindByID(id); !ok {
+				t.Errorf("%s: account manager %q is not a user ID", c.Name, id)
+			}
+		}
+	}
+}
