@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
+	"time"
 
 	"mcp-server-one/internal/api/mcpclient"
 	"mcp-server-one/internal/logging"
@@ -74,6 +76,15 @@ func (a *Assistant) Reply(ctx context.Context, id mcpclient.Identity, conversati
 	}
 
 	var response *http.Response // from the latest call
+	// NextMessage runs tools before it calls Claude, so time the call from when its
+	// request is sent. Retries of the same call don't restart the clock. This isn't
+	// SDK middleware, because adding any turns off the SDK's credentials check.
+	var started time.Time
+	timedCtx := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GetConn: func(string) {
+		if started.IsZero() {
+			started = time.Now()
+		}
+	}})
 	runner := a.client.Beta.Messages.NewToolRunner(tools, anthropic.BetaToolRunnerParams{
 		BetaMessageNewParams: anthropic.BetaMessageNewParams{
 			Model:        model,
@@ -93,14 +104,17 @@ func (a *Assistant) Reply(ctx context.Context, id mcpclient.Identity, conversati
 	var reply *anthropic.BetaMessage
 	ordering := false
 	for {
-		message, err := runner.NextMessage(ctx)
+		started = time.Time{}
+		message, err := runner.NextMessage(timedCtx)
 		if err != nil {
 			return "", err
 		}
 		if message == nil {
 			break
 		}
-		used.add(message)
+		input, output := used.add(message)
+		logging.From(ctx).Info("ai call", "call", used.calls, "model", message.Model, "durationMs", time.Since(started).Milliseconds(),
+			"inputTokens", input, "outputTokens", output, "stopReason", message.StopReason)
 		used.addRateLimits(response)
 		reply = message
 		if limit := limitReached(message, used); limit != "" {
