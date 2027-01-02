@@ -32,16 +32,28 @@ The customer and product tools look up the user's claims themselves (in `interna
 - only `Customer` can place orders, always for the customer they belong to
 - no other claim allows viewing customers or products
 
-Prices and totals are in pence (`850` is £8.50), and each order's total is worked out from current product prices. An order's `paymentDate` is `null` until the customer pays.
+Prices and totals are in pence (`850` is £8.50), and each order's total is worked out from current product prices. An order's `dispatchDate` is `null` until it is dispatched, and its `paymentDate` is `null` until the customer pays.
 
 New orders are dated today, unpaid, and take the products from stock. They are kept in memory, so they are lost when the API restarts, and Claude Desktop, which runs its own copy of the server, does not see them.
 
 If access is refused, every tool returns only `authorised: false` and "user does not have access", whatever the cause. The MCP server logs the real reason as `access denied`.
 
+## Policies
+
+The MCP server publishes these as resources. The API includes them all in the AI's instructions, because Claude can only call tools, not read MCP resources.
+
+| Resource | Covers |
+|---|---|
+| `policy://cancel-order` | When an order can be cancelled |
+| `policy://returns` | When products can be returned |
+
+To change one, edit its file in `internal/mcp-server/resources/policies`. To add one, create a file there and add a line to `Register` in `resources.go`.
+
 ## Code layout
 
 - `cmd/mcp-server`, `cmd/api`: start each Go app
 - `internal/mcp-server/tools`: tool definitions; add new tools to `Register` in `tools.go`
+- `internal/mcp-server/resources`: the policies, and their resource definitions
 - `internal/mcp-server/handlers`: code that runs when a tool is called, including the access rules
 - `internal/mcp-server/dataLayer/users`, `customers`, `products`, `orders`: test data and lookups
 - `internal/api/httpapi`: HTTP routes; `identity` is where a real login would go
@@ -172,6 +184,7 @@ printf '%s\n' \
       {
         "id": "2abdb0dc-d2b6-466f-b5fe-4ae479684fa9",
         "orderDate": "2026-11-29",
+        "dispatchDate": null,
         "paymentDate": "2026-12-17",
         "items": [
           {
@@ -187,6 +200,7 @@ printf '%s\n' \
       {
         "id": "01eaa039-aa21-46ff-a199-d305698758aa",
         "orderDate": "2026-07-15",
+        "dispatchDate": "2026-07-20",
         "paymentDate": "2026-08-13",
         "items": [
           {

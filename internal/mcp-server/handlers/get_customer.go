@@ -20,11 +20,12 @@ type CustomerDetails struct {
 }
 
 type OrderDetails struct {
-	ID          string      `json:"id"`
-	OrderDate   string      `json:"orderDate"`
-	PaymentDate *string     `json:"paymentDate"` // null if not paid yet
-	Items       []OrderItem `json:"items"`
-	Total       int         `json:"total"`
+	ID           string      `json:"id"`
+	OrderDate    string      `json:"orderDate"`
+	DispatchDate *string     `json:"dispatchDate"` // null if not dispatched yet
+	PaymentDate  *string     `json:"paymentDate"`  // null if not paid yet
+	Items        []OrderItem `json:"items"`
+	Total        int         `json:"total"`
 }
 
 // OrderItem includes the product's details so that callers don't need to look
@@ -118,7 +119,7 @@ func orderDetails(o orders.Order) (*OrderDetails, error) {
 		return nil, err
 	}
 	details := &OrderDetails{
-		ID: o.ID, OrderDate: o.OrderDate, PaymentDate: o.PaymentDate, Items: []OrderItem{}, Total: total,
+		ID: o.ID, OrderDate: o.OrderDate, DispatchDate: o.DispatchDate, PaymentDate: o.PaymentDate, Items: []OrderItem{}, Total: total,
 	}
 	for _, item := range o.Items {
 		p, ok := products.FindByID(item.ProductID)

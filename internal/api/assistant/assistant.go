@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"mcp-server-one/internal/api/mcpclient"
 	"mcp-server-one/internal/logging"
@@ -60,6 +61,17 @@ func (a *Assistant) Reply(ctx context.Context, id mcpclient.Identity, conversati
 	if err != nil {
 		return "", err
 	}
+	// Claude can't read MCP resources itself, so give it the policies up front.
+	policies, err := a.mcp.Policies(ctx)
+	if err != nil {
+		return "", err
+	}
+	system := []anthropic.BetaTextBlockParam{{Text: systemPrompt(SystemPromptVersion)}}
+	for _, text := range policies {
+		system = append(system, anthropic.BetaTextBlockParam{Text: text})
+	}
+	// Policies can have time limits.
+	system = append(system, anthropic.BetaTextBlockParam{Text: "Today's date is " + time.Now().Format(time.DateOnly) + "."})
 
 	messages := make([]anthropic.BetaMessageParam, 0, len(conversation))
 	for _, m := range conversation {
@@ -78,7 +90,7 @@ func (a *Assistant) Reply(ctx context.Context, id mcpclient.Identity, conversati
 		BetaMessageNewParams: anthropic.BetaMessageNewParams{
 			Model:        model,
 			MaxTokens:    maxTokens,
-			System:       []anthropic.BetaTextBlockParam{{Text: systemPrompt(SystemPromptVersion)}},
+			System:       system,
 			Messages:     messages,
 			OutputConfig: anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortMedium},
 			// If a safety check declines a request by mistake, retry it on another model.

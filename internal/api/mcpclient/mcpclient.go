@@ -10,6 +10,7 @@ import (
 	"io"
 	"maps"
 	"os/exec"
+	"strings"
 
 	"mcp-server-one/internal/logging"
 
@@ -37,11 +38,12 @@ type Customer struct {
 }
 
 type Order struct {
-	ID          string      `json:"id"`
-	OrderDate   string      `json:"orderDate"`
-	PaymentDate *string     `json:"paymentDate"` // null if not paid yet
-	Items       []OrderItem `json:"items"`
-	Total       int         `json:"total"` // pence
+	ID           string      `json:"id"`
+	OrderDate    string      `json:"orderDate"`
+	DispatchDate *string     `json:"dispatchDate"` // null if not dispatched yet
+	PaymentDate  *string     `json:"paymentDate"`  // null if not paid yet
+	Items        []OrderItem `json:"items"`
+	Total        int         `json:"total"` // pence
 }
 
 type OrderItem struct {
@@ -225,6 +227,27 @@ func (c *Client) call(ctx context.Context, tool string, args map[string]any, out
 		return nil, fmt.Errorf("%s: %w", tool, err)
 	}
 	return result.Meta, nil
+}
+
+// Policies returns the text of every policy the MCP server publishes as a resource.
+func (c *Client) Policies(ctx context.Context) ([]string, error) {
+	var policies []string
+	for r, err := range c.session.Resources(ctx, nil) {
+		if err != nil {
+			return nil, fmt.Errorf("list resources: %w", err)
+		}
+		if !strings.HasPrefix(r.URI, "policy://") {
+			continue
+		}
+		result, err := c.session.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: r.URI})
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", r.URI, err)
+		}
+		for _, content := range result.Contents {
+			policies = append(policies, content.Text)
+		}
+	}
+	return policies, nil
 }
 
 // ToolsFor returns the MCP server's tools for the AI to use on behalf of one

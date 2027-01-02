@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"mcp-server-one/internal/api/assistant"
 	"mcp-server-one/internal/api/httpapi"
@@ -211,7 +212,7 @@ func TestCreateOrder(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &created); err != nil || status != 201 {
 		t.Fatalf("got %d %s", status, body)
 	}
-	if o := created.Order; o.Total != 2*599 || o.PaymentDate != nil || len(o.Items) != 1 {
+	if o := created.Order; o.Total != 2*599 || o.PaymentDate != nil || o.DispatchDate != nil || len(o.Items) != 1 {
 		t.Errorf("got %s", body)
 	}
 	if _, body := send(api, "GET", "/api/customers/"+acorn, "acornbuyer", ""); !strings.Contains(body, created.Order.ID) {
@@ -578,5 +579,30 @@ func TestChatWithoutCredentials(t *testing.T) {
 	status, body := send(api, "POST", "/api/chat", "swiftfalcon", question)
 	if status != 503 || !strings.Contains(body, "not set up") {
 		t.Errorf("got %d %s", status, body)
+	}
+}
+
+// The MCP server publishes the policies as resources, and the AI gets them all.
+func TestChatIncludesPolicies(t *testing.T) {
+	claude := &fakeClaude{responses: []string{claudeMessage("end_turn", `{"type":"text","text":"ok"}`)}}
+	if status, body := send(newAPI(t, claude), "POST", "/api/chat", "acornbuyer", question); status != 200 {
+		t.Fatalf("got %d %s", status, body)
+	}
+	var request struct{ System []struct{ Text string } }
+	if err := json.Unmarshal([]byte(claude.requests[0]), &request); err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	last := len(request.System) - 1
+	if want := time.Now().Format(time.DateOnly); !strings.Contains(request.System[last].Text, want) {
+		t.Errorf("got %q, want today's date %s", request.System[last].Text, want)
+	}
+	for _, block := range request.System[1:last] { // the first is the system prompt
+		title, _, _ := strings.Cut(block.Text, "\n")
+		titles = append(titles, title)
+	}
+	slices.Sort(titles)
+	if want := []string{"# Cancel order policy", "# Returns policy"}; !slices.Equal(titles, want) {
+		t.Errorf("got policies %q, want %q", titles, want)
 	}
 }

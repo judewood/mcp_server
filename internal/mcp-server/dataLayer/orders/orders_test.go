@@ -34,7 +34,7 @@ func TestSampleData(t *testing.T) {
 	if matched != len(all) {
 		t.Errorf("%d orders belong to no customer", len(all)-matched)
 	}
-	unpaid := 0
+	unpaid, undispatched := 0, 0
 	for _, o := range all {
 		if seen[o.ID] {
 			t.Errorf("order ID %s is used twice", o.ID)
@@ -49,12 +49,20 @@ func TestSampleData(t *testing.T) {
 		} else if paid, err := time.Parse(time.DateOnly, *o.PaymentDate); err != nil || paid.Before(ordered) {
 			t.Errorf("order %s: ordered %s, paid %s, %v", o.ID, o.OrderDate, *o.PaymentDate, err)
 		}
+		if o.DispatchDate == nil {
+			undispatched++
+		} else if sent, err := time.Parse(time.DateOnly, *o.DispatchDate); err != nil || sent.Before(ordered) {
+			t.Errorf("order %s: ordered %s, dispatched %s, %v", o.ID, o.OrderDate, *o.DispatchDate, err)
+		}
 		if total, err := o.Total(); err != nil || total <= 0 {
 			t.Errorf("order %s: total %d, %v", o.ID, total, err)
 		}
 	}
 	if unpaid == 0 || unpaid == len(all) {
 		t.Errorf("%d of %d orders are unpaid, want a mix", unpaid, len(all))
+	}
+	if undispatched == 0 || undispatched == len(all) {
+		t.Errorf("%d of %d orders are not dispatched, want a mix", undispatched, len(all))
 	}
 }
 
@@ -75,8 +83,8 @@ func TestCreate(t *testing.T) {
 	if want := []Item{{products.CookiesID, 3}, {products.ShampooID, 1}}; !slices.Equal(order.Items, want) {
 		t.Errorf("got items %v, want %v", order.Items, want)
 	}
-	if order.PaymentDate != nil || order.OrderDate != time.Now().Format(time.DateOnly) {
-		t.Errorf("got dates %s, %v", order.OrderDate, order.PaymentDate)
+	if order.PaymentDate != nil || order.DispatchDate != nil || order.OrderDate != time.Now().Format(time.DateOnly) {
+		t.Errorf("got dates %s, %v, %v", order.OrderDate, order.DispatchDate, order.PaymentDate)
 	}
 	second, err := Create(acorn, []Item{{products.CookiesID, 1}})
 	if err != nil {
