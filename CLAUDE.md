@@ -29,6 +29,8 @@ The API starts the MCP server as a subprocess and is its client. The MCP server 
 
 **The AI can't choose who it acts as.** `mcpclient.ToolsFor` removes `username` from the tool schemas that Claude sees and fills it in on every call. A new tool that acts for a user must name that input `username` to get this protection. Every tool in `tools.Register` is offered to the AI automatically.
 
+**Policies are MCP resources.** They are Markdown files in `internal/mcp-server/resources/policies`. Claude can't read resources, so `assistant.Reply` adds every `policy://` resource to the system prompt.
+
 **The username is not verified.** It comes from the `X-Username` header, and `identity` in `httpapi.go` is the one place to add a real login.
 
 **Data is in memory.** `internal/mcp-server/dataLayer` holds hardcoded test data, to be replaced by a database. New orders and stock changes last only as long as the MCP server process, and each process has its own copy.

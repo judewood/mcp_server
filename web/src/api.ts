@@ -4,6 +4,7 @@ export type OrderItem = { productId: string; name: string; image: string; price:
 export type Order = {
   id: string
   orderDate: string
+  dispatchDate: string | null // null if not dispatched yet
   paymentDate: string | null // null if not paid yet
   items: OrderItem[]
   total: number
